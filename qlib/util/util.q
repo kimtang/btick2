@@ -255,9 +255,23 @@ d).util.pcmd
  path0
  } 
 
+.util.sguid:{[num] `$first@'"-"vs/: string .util.guid num}
+
+d).util.sguid
+ Create short guid
+ q) .util.sguid 10
+
+.util.sguid0:{ first .util.sguid 1}
+
+d).util.sguid0
+ Create short guid
+ q) .util.sguid0 []
+
 .c.e:{
  tmpFile:.util.genTmpFolder[];
- (file:hsym`$tmpFile`path) 1: "x"$.Q.s1 r:value x;
+ s:.Q.s2 r:value x;
+ if[not 0=type s;s:enlist s];
+ (file:hsym`$tmpFile`path) 1: "x"$"\n"sv s;
  system .bt.print["clip.exe < %path%"]tmpFile;
  hdel file;
  r

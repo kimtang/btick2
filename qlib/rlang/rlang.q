@@ -151,15 +151,57 @@ d).rlang.Rset0
 
 .r.e:{
  if[not .rlang.calc;:0N!"R turned off"];
+ .r.x:x;
  a:.util.pcmd x;
  r:.r.cmd0[ (k!k:key .r.cmd0) a`a1]a;
  .r.s:r;
- .r.r:.r.cmd1[(k!k:key .r.cmd1) a`a1][a;r]; 
+ .r.r:.r.cmd1[(k!k:key .r.cmd1) a`a1][a;r];
  / .r.r:@[.rlang.rget;.r.s;.r.s] ;
  .r.r
  }
 
-.u.e:{  .r.e "print(",x,")" }
+.rlang.dot:{[query;args]
+ allVar:"r" "ls()";
+ if[not 99h=type args;args:(count[args]#`)!args];
+ nargs:.bt.print[".rlang.dot.arg%0"]@'til count args;
+ b:{[allVar;arg] if[10h=type arg;arg:(`$arg)]; if[-11h=type arg;:arg in allVar];:0b  }[allVar]@'value args;
+ .rlang.rset0'[nargs where not b;(value args)where not b];
+ nargs:@[nargs;where b;:;] {if[-11h=type x;:string x];x}@'value[args] where b ;
+ cmd:","sv key[args]{[k;v] if[`~k;:v];.bt.print["%k%=%v%"] `k`v!(k;v) }'nargs;
+ result:@[{enlist["r" x;`]};;{enlist[();`$x]}] .bt.print["%query%(%cmd%)"] `query`cmd!enlist[query;] cmd;
+ {"r" .bt.print["rm(%0)"] enlist x}@'nargs where not b;
+ if[not null result 1;'result 1];
+ result 0
+ }
+
+.rlang.at:{[query;args] .rlang.dot[query;enlist args]} 
+
+.rlang.at0:{[query;arg0] "r" .bt.print["%query%()"] .bt.md[`query] query}
+.rlang.at1:{[query;arg0] .rlang.dot[query] enlist[arg0] }
+.rlang.at2:{[query;arg0;arg1] .rlang.dot[query] enlist[arg0;arg1] }
+.rlang.at3:{[query;arg0;arg1;arg2] .rlang.dot[query] enlist[arg0;arg1;arg2] }
+.rlang.at4:{[query;arg0;arg1;arg2;arg3] .rlang.dot[query] enlist[arg0;arg1;arg2;arg3] }
+.rlang.at5:{[query;arg0;arg1;arg2;arg3;arg4] .rlang.dot[query] enlist[arg0;arg1;arg2;arg3;arg4] }
+.rlang.at6:{[query;arg0;arg1;arg2;arg3;arg4;arg5] .rlang.dot[query] enlist[arg0;arg1;arg2;arg3;arg4;arg5] }
+.rlang.at7:{[query;arg0;arg1;arg2;arg3;arg4;arg5;arg6] .rlang.dot[query] enlist[arg0;arg1;arg2;arg3;arg4;arg5;arg6]}
+
+.rlang.sdot:{[vname;query;args]
+ nargs:.bt.print[".rlang.dot.arg%0"]@'til count args;
+ .rlang.rset0'[nargs;args];
+ result:@[{enlist["r" x;`]};;{enlist[();`$x]}] .bt.print["%vname% <- %query%(%args%)"] `vname`query`args!enlist[vname;query;]","sv nargs;
+ {"r" .bt.print["rm(%0)"] enlist x}@'nargs;
+ if[not null result 1;'result 1];
+ result 0   
+ }
+
+.rlang.sdot0:{[vname;query;arg0] "r" "%name% <- %query%()" `name`query!(name;query)}
+.rlang.sdot1:{[vname;query;arg0] .rlang.sdot[vname;query] enlist[arg0] }
+.rlang.sdot2:{[vname;query;arg0;arg1] .rlang.sdot[vname;query] enlist[arg0;arg1] }
+.rlang.sdot3:{[vname;query;arg0;arg1;arg2] .rlang.sdot[vname;query] enlist[arg0;arg1;arg2] }
+.rlang.sdot4:{[vname;query;arg0;arg1;arg2;arg3] .rlang.sdot[vname;query] enlist[arg0;arg1;arg2;arg3] }
+.rlang.sdot5:{[vname;query;arg0;arg1;arg2;arg3;arg4] .rlang.sdot[vname;query] enlist[arg0;arg1;arg2;arg3;arg4] }
+.rlang.sdot6:{[vname;query;arg0;arg1;arg2;arg3;arg4;arg5] .rlang.sdot[vname;query] enlist[arg0;arg1;arg2;arg3;arg4;arg5] }
+
 
 .rlang.conv:()!()
 .rlang.conv[`Date]:{`date$x[1]-10957}
@@ -203,6 +245,12 @@ d).rlang.Rset0
  }
 
 .rlang.t0[`knitr_kable]:{[x] "\n"sv  enlist[1#"/"],x[1],enlist[1#"\\"]} 
+
+.rlang.t0[`factor]:{[x] levels:`$x[0]`levels; levels -1+x[1]} 
+
+.rlang.t0[`table]:{[x]dimnames:x[ 0]`dimnames; ([]val:`$first dimnames 1;cnt:x 1)}
+
+.rlang.t0[`POSIXt]:{[x] x 1}
 
 .rlang.rget:{[x] if[not (0h=type x) & 2=count x;:@[`$;x;{[x;y]x}[x]]];if[not 99h=type x 0;:x];
  c:`#();x0:x 0;
@@ -249,18 +297,8 @@ d).rlang.source
  Function to source a file
  q) .rlang.source"%btick2%/qlib/rlang/ggplot2_formatter.r"
 
+
 .rlang.init[]
 
 
 /
-
-
-(::)a:.util.pcmd"c(1,2,3) || ggsave ~~ `width`height`pointsize`filename!480 480 10,`01_latency.png"
-
-b)ls ../../pics
-
-
-
-
-.r.cmd0[`ggsave] a
-

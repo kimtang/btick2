@@ -5,6 +5,8 @@ d)lib %btick2%/qlib/xll/xll.q
  q).import.module`btick2.xll
  q).import.module"btick2/qlib/xll/xll.q"
 
+.import.require`rlang;
+
 .xll.summary:{} 
 
 d).xll.summary 
@@ -12,6 +14,4 @@ d).xll.summary
  q) xll.summary[] 
 
 
-.xll.bcmd:{[num;x](min (`long$num),count r) #r:`$ "b" string x}
-.xll.exec:{[fnc;arg] if[10h=type fnc;fnc:`$fnc]; farg:.bt.getArg fnc; fnc . arg farg}
-.xll.qthrow:{[a1;a2] .remote.qthrow[a1;string a2] }
+.xll.init:{"r" @'.bt.print["library(%0)"]@'`$("openxlsx";"basictabler");}
