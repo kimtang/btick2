@@ -1,6 +1,10 @@
 
 d)lib %btick2%/blib/tick/gw.q
- Library for working with the lib tick
- q).import.module`tick.gw 
- q).import.module`btick2.tick.gw
- q).import.module"%btick2%/blib/tick/gw.q"
+ Gateway behaviour plugin placeholder for tick plant deployments.
+ q) .import.require `tick.gw
+
+.tick.gw.summary:{ `gw }
+
+d).tick.gw.summary
+ Return gateway plugin status symbol
+ q) .tick.gw.summary[]

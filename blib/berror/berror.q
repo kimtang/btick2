@@ -1,12 +1,11 @@
 
 d)lib %btick2%/blib/berror/berror.q
- Library for working with the lib berror
- q).import.module`berror 
- q).import.module`btick2.berror
- q).import.module"%btick2%/blib/berror/berror.q"
+ Plant behaviour-error collector umbrella plugin (see berror.server and berror.client).
+ q) .import.require `berror.server
+ q) .import.require `berror.client
 
-.berror.summary:{} 
+.berror.summary:{ `sendTime`seq!($[`sendTime in key `.berror;.berror.sendTime;0nv];$[`seq in key `.berror;.berror.seq;0nj]) }
 
-d).berror.summary 
- Give a summary of this function
- q) berror.summary[] 
+d).berror.summary
+ Return current berror polling interval and last processed .bt.history sequence number
+ q) .berror.summary[]

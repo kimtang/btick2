@@ -1,26 +1,23 @@
 
 d)lib %btick2%/blib/randomSeed/randomSeed.q
- Library for working with the lib randomSeed
- q).import.module`randomSeed 
- q).import.module`btick2.randomSeed
- q).import.module"%btick2%/blib/randomSeed/randomSeed.q"
+ Plant-process behaviour plugin that initializes the kdb+ random seed (\S) during .action.init via .util.randomSeed / .util.setSeed.
+ q) .import.require `randomSeed
 
-.randomSeed.summary:{} 
+.randomSeed.summary:{ system "S" }
 
-d).randomSeed.summary 
- Give a summary of this function
- q) randomSeed.summary[] 
-
+d).randomSeed.summary
+ Return the active kdb+ random seed (\S)
+ q) .randomSeed.summary[]
 
 .bt.addIff[`.randomSeed.init.random]{[allData] not `randomSeed in key allData }
-.bt.add[`.action.init;`.randomSeed.init.random]{[allData] / don't need any configuration
- seed:(1#`seed)!enlist sum "J"$9 cut reverse string .z.i + "j"$.z.P;
- system .bt.print["S %seed%"] seed; 
- seed
+.bt.add[`.action.init;`.randomSeed.init.random]{[allData]
+ enlist[`seed]!enlist .util.randomSeed `reset
  }
 
 .bt.addIff[`.randomSeed.init.static]{[allData] `randomSeed in key allData }
-.bt.add[`.action.init;`.randomSeed.init.static]{[randomSeed] 
- system .bt.print["S %seed%"] randomSeed;
- randomSeed  
- } 
+.bt.add[`.action.init;`.randomSeed.init.static]{[randomSeed]
+ if[(not 99h=type randomSeed) or not `seed in key randomSeed;'`.randomSeed.invalid_seed];
+ s:randomSeed`seed;
+ if[(not type[s] in -5 -6 -7h) or null s;'`.randomSeed.invalid_seed];
+ enlist[`seed]!enlist .util.setSeed s
+ }

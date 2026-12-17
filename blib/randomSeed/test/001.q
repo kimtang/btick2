@@ -1,20 +1,32 @@
 
-.qtx.testSuite[`test.qtick.randomSeed;"test randomSeed"]
-  .qtx.repo[`btick2]
-  .qtx.lib[`randomSeed]
-  .qtx.file[`001]    
-  .qtx.testCase[`arg.injection1;"argument injection"][
-    .qtx.shouldEq["description";0;{[a]a}]
-    .qtx.should["description";{.qtx.out[`c`d!3 4;1b]}]
-    .qtx.shouldEq["description";4;{[d]d}]    
-    .qtx.shouldFail["description";`ifail;{'`ifail}]
+.qtx.testSuiter[`randomSeed1;`repo`root`lib`file!`btick2`blib`randomSeed`001;"test randomSeed blib static/random .action.init branches and validation"]
+  .qtx.before[{
+    lr:.import.module`randomSeed;
+    .rst.savedSeed:system"S";
+    .bt.md[`loadResult] lr
+    }]
+  .qtx.after[{
+    system"S ",string .rst.savedSeed;
+    delete rst from `.;
+    }]
+  .qtx.testCase[`randomSeedCore;"load, static seed, random seed, and validation"][
+    .qtx.shouldTrue[`0;"file loaded successfully";{[loadResult] null loadResult`error}]
+    .qtx.shouldTrue[`1;"static .action.init sets exact seed";{
+      r:.bt.action[`.action.init] .bt.md[`randomSeed] enlist[`seed]!enlist 424242;
+      (424242i~r`seed) and 424242i~.randomSeed.summary[]
+      }]
+    .qtx.shouldTrue[`2;"random .action.init resets seed to a new value";{
+      .util.setSeed 111111;
+      r:.bt.action[`.action.init] ()!();
+      (not 111111i~r`seed) and r[`seed]~.randomSeed.summary[]
+      }]
+    .qtx.shouldFail[`3;"static init rejects missing seed key";".randomSeed.invalid_seed";{
+      .bt.actionThrow[`.randomSeed.init.static] .bt.md[`randomSeed] ()!()
+      }]
+    .qtx.shouldFail[`4;"static init rejects non-numeric seed";".randomSeed.invalid_seed";{
+      .bt.actionThrow[`.randomSeed.init.static] .bt.md[`randomSeed] enlist[`seed]!enlist `bad
+      }]
     .qtx.nil
     ]
-  .qtx.addArg[`a`b`c!0 1 2]
-  .qtx.testCase[`test.randomSeed.1;"test randomSeed"][
-    .qtx.before[{`a`b`c`d!3 4 5 6}]
-    .qtx.shouldEq["description";3;{[a]a}]
-    .qtx.shouldEq["description";6;{[d]d}]    
-    .qtx.nil
-    ]    
-  .qtx.nil;
+  .qtx.nil
+  ;

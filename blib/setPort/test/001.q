@@ -1,20 +1,33 @@
 
-.qtx.testSuite[`test.qtick.setPort;"test setPort"]
-  .qtx.repo[`btick2]
-  .qtx.lib[`setPort]
-  .qtx.file[`001]    
-  .qtx.testCase[`arg.injection1;"argument injection"][
-    .qtx.shouldEq["description";0;{[a]a}]
-    .qtx.should["description";{.qtx.out[`c`d!3 4;1b]}]
-    .qtx.shouldEq["description";4;{[d]d}]    
-    .qtx.shouldFail["description";`ifail;{'`ifail}]
+.qtx.testSuiter[`setPort1;`repo`root`lib`file!`btick2`blib`setPort`001;"test setPort blib static/random .action.init branches and validation"]
+  .qtx.before[{
+    lr:.import.module`setPort;
+    .spt.savedPort:system"p";
+    .bt.md[`loadResult] lr
+    }]
+  .qtx.after[{
+    if[not .spt.savedPort=system"p";system"p ",string .spt.savedPort];
+    delete spt from `.;
+    }]
+  .qtx.testCase[`setPortCore;"load, static bind, random bind, and invalid port guards"][
+    .qtx.shouldTrue[`0;"file loaded successfully";{[loadResult] null loadResult`error}]
+    .qtx.shouldTrue[`1;"static .action.init binds configured port";{
+      cand:41000 + (.z.i mod 500);
+      r:.bt.action[`.action.init] .bt.md[`setPort] enlist[`port]!enlist cand;
+      (cand~r`port) and cand~.setPort.summary[]
+      }]
+    .qtx.shouldTrue[`2;"random .action.init binds a valid positive port";{
+      system"p 0";
+      r:.bt.action[`.action.init] ()!();
+      (r[`port]>0) and r[`port]~.setPort.summary[]
+      }]
+    .qtx.shouldFail[`3;"rejects negative port";".setPort.invalid_port";{.setPort.bind -1}]
+    .qtx.shouldFail[`4;"rejects port > 65535";".setPort.invalid_port";{.setPort.bind 70000}]
+    .qtx.shouldFail[`5;"rejects non-numeric port";".setPort.invalid_port";{.setPort.bind `abc}]
+    .qtx.shouldFail[`6;"static init rejects missing port key";".setPort.invalid_port";{
+      .bt.actionThrow[`.setPort.init.static] .bt.md[`setPort] ()!()
+      }]
     .qtx.nil
     ]
-  .qtx.addArg[`a`b`c!0 1 2]
-  .qtx.testCase[`test.setPort.1;"test setPort"][
-    .qtx.before[{`a`b`c`d!3 4 5 6}]
-    .qtx.shouldEq["description";3;{[a]a}]
-    .qtx.shouldEq["description";6;{[d]d}]    
-    .qtx.nil
-    ]    
-  .qtx.nil;
+  .qtx.nil
+  ;

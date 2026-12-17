@@ -1,20 +1,136 @@
 
-.qtx.testSuite[`test.qtick.tick;"test tick"]
-  .qtx.repo[`btick2]
-  .qtx.lib[`tick]
-  .qtx.file[`001]    
-  .qtx.testCase[`arg.injection1;"argument injection"][
-    .qtx.shouldEq["description";0;{[a]a}]
-    .qtx.should["description";{.qtx.out[`c`d!3 4;1b]}]
-    .qtx.shouldEq["description";4;{[d]d}]    
-    .qtx.shouldFail["description";`ifail;{'`ifail}]
+.qtx.testSuiter[`tick1;`repo`root`lib`file!`btick2`blib`tick`001;"test blib/tick helpers, stream logging/EOD, hft publish, sub replay/EOD, legacy .u.sub, replay init, and cdb"]
+  .qtx.before[{
+    .tkt.savedSelfProc:$[`proc in key `.self;.self.proc;(::)];
+    .tkt.savedSelfProcess:$[`process in key `.self;.self.process;(::)];
+    .tkt.savedSelfSchema:$[`schema in key `.self;.self.schema;(::)];
+    .tkt.savedUpd:$[`upd in key `.;get `upd;(::)];
+    .tkt.savedIpd:$[`ipd in key `.;get `ipd;(::)];
+    .tkt.tmp:.self.normPath[.self.userTmp],"/tkt_",string[.z.i],"_",string "j"$.z.P;
+    .import.require`plant`pm3;
+    lr:.import.module`tick;
+    .tkt.jobj:`global`dev!(
+      enlist[`dev]!enlist `host.s`basePort!("localhost";"42000");
+      `process`schema!(
+        `tick`rdb`replay`cdb!(
+          `lib`arg!("setPort,tick.stream,tick.hft";enlist[`setPort]!enlist enlist[`port.j]!enlist 42001f);
+          `lib`arg!("setPort,tick.sub";enlist[`setPort]!enlist enlist[`port.j]!enlist 42002f);
+          `lib`arg!("setPort,tick.replay";enlist[`setPort]!enlist enlist[`port.j]!enlist 42003f);
+          `lib`arg!("setPort,tick.cdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42004f)
+          );
+        enlist[`tkt_trade]!enlist `column`tipe`storage.s!("time,sym,price,size";"psfj";"partition")
+        )
+      );
+    .tkt.pArg:`repo`plant`root`jobj!(`btick2;`tktplant;`$.tkt.tmp;.tkt.jobj);
+    .tkt.process:.plant.process .tkt.pArg;
+    .tkt.schema:0!.plant.schema .tkt.pArg;
+    .bt.md[`loadResult] lr
+    }]
+  .qtx.after[{
+    if[`l in key `.tick;@[hclose;.tick.l;{()}]];
+    delete from `.bt.tme where null runAt, fnc=`.bt.action, ({[a] @[{x 0};a;`]} each arg) like ".tick.*";
+    .os.hdel .tkt.tmp;
+    if[`tkt_trade in key `.;delete tkt_trade from `.];
+    $[(::)~.tkt.savedSelfProc;if[`proc in key `.self;delete proc from `.self];.self.proc:.tkt.savedSelfProc];
+    $[(::)~.tkt.savedSelfProcess;if[`process in key `.self;delete process from `.self];.self.process:.tkt.savedSelfProcess];
+    $[(::)~.tkt.savedSelfSchema;if[`schema in key `.self;delete schema from `.self];.self.schema:.tkt.savedSelfSchema];
+    $[(::)~.tkt.savedUpd;if[`upd in key `.;delete upd from `.];`upd set .tkt.savedUpd];
+    $[(::)~.tkt.savedIpd;if[`ipd in key `.;delete ipd from `.];`ipd set .tkt.savedIpd];
+    delete tkt from `.;
+    }]
+  .qtx.testCase[`tickHelpers;"tick.q addTime, addDate, addCols, summary, and gw"][
+    .qtx.shouldTrue[`0;"tick loaded cleanly and summary lists helpers";{[loadResult]
+      (null loadResult`error) and all `addTime`addDate`addCols in .tick.summary[]
+      }]
+    .qtx.shouldTrue[`1;"addTime and addDate handle list, table, and dict";{
+      t:([]sym:`a`b;px:1 2f);
+      d:`sym`px!(`a;1f);
+      l:(`a;1f);
+      (`time=first cols .tick.addTime t) and (`time=first key .tick.addTime d) and (3=count .tick.addTime l) and
+      (`date=first cols .tick.addDate t) and (`date=first key .tick.addDate d) and (3=count .tick.addDate l)
+      }]
+    .qtx.shouldTrue[`2;"addCols converts list, dict, and table using .tick.c";{
+      .tick.c:enlist[`tkt_trade]!enlist `sym`px;
+      t1:.tick.addCols[`tkt_trade;(`a;1f)];
+      t2:.tick.addCols[`tkt_trade;(`a`b;1 2f)];
+      t3:.tick.addCols[`tkt_trade;`sym`px!(`a;1f)];
+      t4:.tick.addCols[`tkt_trade;([]sym:`a`b;px:1 2f)];
+      (1=count t1) and (2=count t2) and (1=count t3) and (2=count t4)
+      }]
+    .qtx.shouldEq[`3;"tick.gw loads and reports status";`gw;{.import.module`tick.gw; .tick.gw.summary[]}]
     .qtx.nil
     ]
-  .qtx.addArg[`a`b`c!0 1 2]
-  .qtx.testCase[`test.tick.1;"test tick"][
-    .qtx.before[{`a`b`c`d!3 4 5 6}]
-    .qtx.shouldEq["description";3;{[a]a}]
-    .qtx.shouldEq["description";6;{[d]d}]    
+  .qtx.testCase[`tickStreamHftLegacy;"tick.stream + tick.hft + tick.legacy logging, rotation, EOD, and .u.sub"][
+    .qtx.shouldTrue[`0;"stream init creates log file, hft upd logs & handles 0 subs, legacy .u.sub filters, cLogFile & eod roll cleanly";{
+      .import.module`tick.stream;
+      .import.module`tick.hft;
+      .import.module`tick.legacy;
+      pTick:first select from .tkt.process where proc=`tick;
+      .self.proc:pTick; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema!(pTick;.tkt.schema);
+      okLog:(.tick.L~key .tick.L) and (0=.tick.nLogFile);
+      / publish with zero subscribers (must not fail on -25!)
+      upd[`tkt_trade;([]time:enlist .z.P;sym:enlist `AAPL;price:enlist 150f;size:enlist 100)];
+      upd[`tkt_trade;([]time:enlist .z.P;sym:enlist `GOOG;price:enlist 2800f;size:enlist 50)];
+      okCounts:(2=.tick.i) and 2=.tick.j;
+      / test legacy .u.sub filter selector
+      .u.sub[`tkt_trade;enlist `AAPL];
+      selFn:last exec sel from .tick.con where tname=`tkt_trade;
+      filt:selFn ([]sym:`AAPL`GOOG;price:1 2f);
+      / test .tick.sub, .tick.pc, .tick.askForLogs, and .tick.add.schema
+      subCon:enlist `env`proc`tname!(`dev;`rdb;`tkt_trade);
+      subRes:.bt.action[`.tick.sub] `uid`con!(`dev.rdb;subCon);
+      askRes:.bt.action[`.tick.askForLogs] .bt.md[`payload] enlist pTick;
+      .bt.action[`.tick.pc] .bt.md[`zw] 0i;
+      extraSchema:first update tname:`tkt_quote from .tkt.schema;
+      .bt.action[`.tick.add.schema] extraSchema;
+      okExtra:(`L in key subRes) and (`.tick.logFiles~askRes`topic) and (`tkt_quote in .tick.t);
+      / rotate log file and verify old log file recorded
+      firstLog:.tick.L;
+      .tkt.savedLog:firstLog;
+      .bt.action[`.tick.stream.cLogFile] .bt.md[`proc0] pTick;
+      okRot:(1=.tick.nLogFile) and firstLog in .tick.logFiles;
+      / trigger EOD rollover
+      dBefore:.tick.d;
+      eodRes:.bt.action[`.tick.stream.eod] .bt.md[`proc0] pTick;
+      @[hclose;.tick.l;{()}];
+      .tick.l:0ni;
+      okLog and okCounts and (enlist[`AAPL]~filt`sym) and okExtra and okRot and ((dBefore+1)=.tick.d) and `.tick.eod~eodRes`topic
+      }]
     .qtx.nil
-    ]    
-  .qtx.nil;
+    ]
+  .qtx.testCase[`tickSubReplayCdb;"tick.sub RDB replay & EOD reset, tick.replay init, and tick.cdb init"][
+    .qtx.shouldTrue[`0;"tick.sub initializes tables, replays TP log file, calls getLogFiles, and clears on EOD";{
+      .import.module`tick.sub;
+      pRdb:first select from .tkt.process where proc=`rdb;
+      pTick:first select from .tkt.process where proc=`tick;
+      .self.proc:pRdb; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRdb;.tkt.schema;.tkt.process);
+      lg:.tick.getLogFiles[];
+      / replay the TP log file created in the previous testCase!
+      -11!.tkt.savedLog;
+      cntAfterReplay:count get `tkt_trade;
+      / trigger EOD clear
+      .bt.action[`.tick.eod] .bt.md[`payload] enlist pTick;
+      cntAfterEod:count get `tkt_trade;
+      (1=count lg) and (2=cntAfterReplay) and 0=cntAfterEod
+      }]
+    .qtx.shouldTrue[`1;"tick.replay initializes schemas, hattr, symFile, osymFile, and cdb root files";{
+      .import.module`tick.replay;
+      pRep:first select from .tkt.process where proc=`replay;
+      .self.proc:pRep; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRep;.tkt.schema;.tkt.process);
+      symP:`$.bt.print["%cdbPath%/root/%symFile%"] .tick;
+      parP:`$.bt.print["%cdbPath%/root/par.txt"] .tick;
+      (`devsym~.tick.symFile) and (`odevsym~.tick.osymFile) and (symP~key symP) and (parP~key parP) and (0<count .tick.hattr)
+      }]
+    .qtx.shouldTrue[`2;"tick.cdb initializes cdb path and replay luid list cleanly";{
+      .import.module`tick.cdb;
+      pCdb:first select from .tkt.process where proc=`cdb;
+      .bt.action[`.tick.cdb.init] `process`proc0`schema!(.tkt.process;pCdb;.tkt.schema);
+      (.tick.cdb like "*/dev/cdb") and `dev.replay in .tick.replay
+      }]
+    .qtx.nil
+    ]
+  .qtx.nil
+  ;
