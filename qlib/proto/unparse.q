@@ -34,6 +34,6 @@ sqln:{$[x~(::);"";"[",unp[x],"]"]}
 \d .
 
 
-d) fnc proto.proto.unp
- should return same parse tree - {p~parse proto.unp p:parse x}"1+2 3"
- q).proto.unp parse"1+/:1 2 3*5"
+d).proto.unp
+ Unparse a kdb+ parse tree back into an equivalent q expression string
+ q) .proto.unp parse "1+/:1 2 3*5"

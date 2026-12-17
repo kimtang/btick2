@@ -1,22 +1,12 @@
 
 d)lib %btick2%/qlib/baum/baum.q
- Library for working with the lib baum
- q).import.module`baum 
- q).import.module`btick2.baum
- q).import.module"%btick2%/qlib/baum/baum.q"
-
-.baum.summary:{} 
-
-d).baum.summary 
- Give a summary of this function
- q) .baum.summary[] 
-
+ Hierarchical treetable (pivot/drill-down tree) construction, node expansion/collapse, and tree-preserving multi-column sorting.
+ q) .import.require `baum
 
 \d .baum
 
 / construct treetable
 construct:{[t;g;p;a]r[1#0],g xasc 1_e:(r:root[t;g;a])block[t;g;a]/visible p}
-
 
 / visible paths
 visible:{[p]
@@ -42,7 +32,6 @@ block:{[t;g;a;r;p]
  r,(`n_,g)xcols f[t;g;a;p]}
 
 / construct node block
-
 node:{[b;t;g;a;p]
  c:constraint p;
  a[h]:first,'h:(i:g?b)#g;
@@ -71,7 +60,7 @@ leaf:{[t;g;a;p]
 leaf_:{[g;t]
  n:flip[flip[t]g],'`$string til count t;
  ![t;();0b;enlist[`n_]!2 enlist/n]}
- 
+
 / keep valid paths
 paths:{[p;g]
  n:key each exec n from p;
@@ -110,7 +99,7 @@ msort:{[t;c;o;i]i{x y z x}/[til count i;o;flip[t i]c]}
 / mesh nest of paths
 pmesh:{i:1+x?-1_first y;(i#x),y,i _ x}
 
-/ predicates (** bugfix 10.18.2015 **)
+/ predicates
 isopen:{[t;p]key[t][`n_]in value each visible p}
 isleaf:{[t;g]count[g]=level t}
 
@@ -126,28 +115,17 @@ valid:{[p;g]
  i:where til[count g]{(count[y]#x)~y}/:g?/:n;
  1!(0!p)i}
 
-
 parsec:{ if[-11h=type x;x:string x] ; first parse["select from t where ", x]2}
 parseb:{ if[-11h=type x;x:string x] ; parse["select by ",x," from t"]3}
 parsea:{ if[-11h=type x;x:string x] ; parse["select ",x," from t"]4}
 
-open:{[formula;l] if[formula~"";:l]; l,enlist formula}
-
-tbaum:{[t;formula;l]
- G:key parsea first formula:"~~" vs formula;
- A:parsea A:last formula;
- P:([]n:enlist(0#`)!first 0#/:t G;v:enlist 1b); 
- n:raze {((,) scan key x)#\:x}@'{first@'parsea x}@'l;
- P:1!P,([]n;v:1b);
- 1!construct[t;G;P;A]
- }
-
-sort:{[formula;t]
- d:parsea formula; 
- tsort[t;key d;value d]
- }
-
 \d .
+
+.baum.summary:{ `tbaum`open`sort`opento`openat`closeat`isopen`isleaf`level`nul }
+
+d).baum.summary
+ Return the list of public functions provided by baum
+ q) .baum.summary[]
 
 .baum.nil:()
 
@@ -155,28 +133,22 @@ sort:{[formula;t]
 .baum.parseT:{ raze {((,) scan key x)#\:x}@'x}
 
 .baum.parse:{
- if[ 10h = abs type x; :.baum.parseA x ];
- if[ ` ~ x; :() ];
- if[ -11h = type x; :.baum.parseA string x ];
- if[ 11h = type x; :.baum.parseA string  x 0 ]; 
- if[(abs type x) in 11 10h ; :.baum.parseA x] ;
+ if[10h = abs type x; :.baum.parseA x];
+ if[` ~ x; :()];
+ if[-11h = type x; :.baum.parseA string x];
+ if[11h = type x; :.baum.parseA string x 0];
  .baum.parseT x
  }
 
 .baum.open:{[formula;l] if[formula~"";:l]; l,enlist formula}
 
 d).baum.open
- Function to create nodes in treetable
- q)c:count first m:1000#'flip cross/[(`a`b`c`d`e`;`f`g`h`i`j`k`l`m`;`n`o`p`q)]
- q)T:([]A:m 0;B:m 1;C:m 2;D:c?.z.D + til 3;E:c?til 6;v:c?1000;w:c#`x`y`z`w)
- q).baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open[""] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open[""] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open["A:`a"] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open["A:`a,E:4"] ()
+ Append a node-expansion path formula (e.g. "A:`a,B:`x") to an open-paths list
+ q) .baum.open["A:`a"] .baum.nil
 
 .baum.tbaum:{[t;formula;l]
  G:key .baum.parsea first formula:"~~" vs formula;
- A:.baum.parsea A:last formula;
+ A:.baum.parsea last formula;
  P:([]n:enlist(0#`)!first 0#/:t G;v:enlist 1b);
  n:raze .baum.parse @'l;
  P:1!P,([]n;v:1b);
@@ -184,38 +156,14 @@ d).baum.open
  }
 
 d).baum.tbaum
- Function to create treetable
- q)c:count first m:1000#'flip cross/[(`a`b`c`d`e`;`f`g`h`i`j`k`l`m`;`n`o`p`q)]
- q)T:([]A:m 0;B:m 1;C:m 2;D:c?.z.D + til 3;E:c?til 6;v:c?1000;w:c#`x`y`z`w)
- q).baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open[""] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open[""] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open["A:`a"] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open["A:`a,E:4"] ()
+ Build a hierarchical treetable from table t using "groupCols ~~ aggs" and open-path list l
+ q) .baum.tbaum[([]A:`a`b;B:`x`y;v:1 2);"A,B ~~ sum_v:sum v"] .baum.open["A:`a"] .baum.nil
 
 .baum.sort:{[formula;t]
- d:.baum.parsea formula; 
+ d:.baum.parsea formula;
  .baum.tsort[t;key d;value d]
  }
 
 d).baum.sort
- Function to sort treetable
- q)c:count first m:1000#'flip cross/[(`a`b`c`d`e`;`f`g`h`i`j`k`l`m`;`n`o`p`q)]
- q)T:([]A:m 0;B:m 1;C:m 2;D:c?.z.D + til 3;E:c?til 6;v:c?1000;w:c#`x`y`z`w)
- q).baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open[""] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open[""] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open["A:`a"] ()
- q).baum.sort["counts:idesc"] .baum.tbaum[T;"A,E,D,B,C ~~ counts:count v,v:sum v,w:.baum.nul w"] .baum.open["A:`a,E:4"] ()
-
-
-/ 
-
-// parallel variant
-
-/ construct treetable (parallel)
-pconstruct:{[t;g;p;a]1!`n_ xasc root[t;g;a],raze pblock[t;g;a]peach visible p}
-
-/ construct a block (parallel)
-pblock:{[t;g;a;p]
- f:$[g~key p;leaf;node g(`,g)?last key p];
- (`n_,g)xcols f[t;g;a;p]}
-
+ Sort a treetable within each sibling group using a "col:iasc|idesc" formula
+ q) .baum.sort["sum_v:idesc"] .baum.tbaum[([]A:`a`b;B:`x`y;v:1 2);"A,B ~~ sum_v:sum v"] .baum.nil

@@ -1,46 +1,52 @@
 
-d)lib %btick2%/qlib/datetime/datetime.q 
- Library for working with the lib datetime
- q).import.module`datetime 
- q).import.module`btick2.datetime
- q).import.module"%btick2%/qlib/datetime/datetime.q"
+d)lib %btick2%/qlib/datetime/datetime.q
+ Date and calendar helper functions (weekday, year boundaries, meteorological season, end-of-month).
+ q) .import.require `datetime
 
-.datetime.summary:{} 
+.datetime.summary:{ `week`getYearStart`getYearEnd`getSeason`eomonth }
 
-d).datetime.summary 
- Give a summary of this function
- q) .datetime.summary[] 
+d).datetime.summary
+ Return the list of public functions provided by the datetime library
+ q) .datetime.summary[]
 
-.datetime.week:{(`s#0 1 2 3 4 5 6!`sat`sun`mon`tue`wed`thu`fri) x mod 7 }
+.datetime.week:{(`s#0 1 2 3 4 5 6!`sat`sun`mon`tue`wed`thu`fri) (`date$x) mod 7 }
 
 d).datetime.week
- Function to get the datetime db
- q).datetime.week .z.D
- q).datetime.week .z.D + til 7
+ Return the day-of-week symbol (`mon..`sun) for a date atom or vector
+ q) .datetime.week .z.D
+ q) .datetime.week 2025.04.21 + til 7
 
-.datetime.getYearStart:{[x] if[x~(::);x:.z.D]; r:`date$min@'allM @'where @'(`year$now)=`year$allM:(`month$now:(),x) -\: til 12;$[0>type x;first r;r] }
+.datetime.getYearStart:{[x]
+ if[x~(::);x:.z.D];
+ r:`date$min@'allM @'where @'(`year$now)=`year$allM:(`month$now:(),x) -\: til 12;
+ $[0>type x;first r;r]
+ }
 
 d).datetime.getYearStart
- Function to get the start of the year
- q) 2022.01.01 2022.01.01 ~ .datetime.getYearStart x:2022.02.01 2022.02.01
+ Return January 1 of the year for a date atom/vector (defaults to .z.D when called with [])
+ q) .datetime.getYearStart 2024.02.29
+ q) .datetime.getYearStart 2022.02.01 2023.12.31
 
-.datetime.getYearEnd:{ -1+`date$ 12+`month$ .datetime.getYearStart x }
+.datetime.getYearEnd:{[x] -1+`date$ 12+`month$ .datetime.getYearStart x }
 
 d).datetime.getYearEnd
- Function to get the start of the year
- q) 2022.12.01 2022.01.01 ~ .datetime.getYearEnd x:2022.02.01 2022.02.01
+ Return December 31 of the year for a date atom/vector (defaults to .z.D when called with [])
+ q) .datetime.getYearEnd 2024.02.29
+ q) .datetime.getYearEnd 2022.02.01 2023.06.15
 
-
-.datetime.getSeason:{[x]if[14h=abs type x;x:`month$x]; (til[12]! 1 rotate raze 3#/:`winter`spring`summer`autum )x mod 12}
+.datetime.getSeason:{[x]
+ if[abs[type x] in 12 14 15h;x:`month$x];
+ (til[12]! 1 rotate raze 3#/:`winter`spring`summer`autumn) x mod 12
+ }
 
 d).datetime.getSeason
- Function to get the start of the year
- q) 2022.12.01 2022.01.01 ~ .datetime.getSeason 2022.02.01 2022.02.01
-
+ Return meteorological season (`winter, `spring, `summer, `autumn) for a month/date/timestamp atom or vector
+ q) .datetime.getSeason 2024.12m + til 12
+ q) .datetime.getSeason 2024.10.15
 
 .datetime.eomonth:{[x] -1+`date$1+`month$x }
 
 d).datetime.eomonth
- Function to get end of month
- q) 2022.02.28 2022.01.31 ~ .datetime.eomonth 2022.02.01 2022.01.01
-
+ Return the last calendar day of the month for a date or month atom/vector (leap-year aware)
+ q) .datetime.eomonth 2024.02.01
+ q) .datetime.eomonth 2022.02.01 2022.01.01

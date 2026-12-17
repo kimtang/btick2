@@ -20,7 +20,6 @@ d)lib %btick2%/qlib/pm3/pm3.q
  }
 
 .pm3.init:{
- if[`radnomSeed in key `.util;.util.radnomSeed[]];
  if[`randomSeed in key `.util;.util.randomSeed[]];
  .pm3.id:`$.bt.print["pm3_%0_%1"] (.z.i;"j"$.z.P);
  }

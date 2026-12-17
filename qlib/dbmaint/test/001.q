@@ -1,6 +1,5 @@
 
-
-.qtx.testSuiter[`dbmaint1;`repo`lib`file!`btick2`dbmaint`001;"test dbmaint"]
+.qtx.testSuiter[`dbmaint1;`repo`lib`file!`btick2`dbmaint`001;"test dbmaint file helpers, save layouts, sorting, compression, and error guards"]
   .qtx.before[{
     tmpRoot:ssr[.self.userTmp;"\\";"/"],"/qtx_dbmaint_",string[.z.i],"_",string "j"$.z.P;
     `loadResult`tmpRoot!(.import.module`dbmaint;tmpRoot)
@@ -8,16 +7,39 @@
   .qtx.after[{[tmpRoot]
     if[not ()~key hsym `$tmpRoot;.os.hdel tmpRoot];
     }]
-  .qtx.testCase[`dbmaint1;"test loaded file"][
-    .qtx.shouldTrue[`0;"file loaded successfully";{[loadResult]null loadResult`error}]
-    .qtx.nil  
+  .qtx.testCase[`dbmaint1;"load, summary, and Unix file helpers"][
+    .qtx.shouldTrue[`0;"file loaded successfully";{[loadResult] null loadResult`error}]
+    .qtx.shouldTrue[`1;"summary lists public functions";{all `ls`touch`mkdir`rm`cp`head`tail`save`sortOnly in .dbmaint.summary[]}]
+    .qtx.shouldTrue[`2;"mkdir, touch, ls, cp, head, tail, rm work end-to-end";{[tmpRoot]
+      d:tmpRoot,"/uhelpers";
+      .dbmaint.mkdir d;
+      f1:d,"/a.txt"; f2:d,"/b.txt";
+      .dbmaint.touch f1;
+      (hsym `$f1) 0: {"line_",string x} each 1+til 15;
+      .dbmaint.cp[f1;f2];
+      lst:.dbmaint.ls d;
+      h3:.dbmaint.head0[f1;3];
+      h10:.dbmaint.head f1;
+      t4:.dbmaint.tail0[f2;4];
+      t10:.dbmaint.tail f2;
+      .dbmaint.rm d;
+      rMiss:.dbmaint.rm d;
+      (2=count select from lst where mode=`file) and
+      (("line_1";"line_2";"line_3")~h3) and (10=count h10) and
+      (("line_12";"line_13";"line_14";"line_15")~t4) and (10=count t10) and
+      (()~key hsym `$d) and (()~rMiss) and (()~.dbmaint.head0[f1;3]) and (()~.dbmaint.tail0[f1;3])
+      }]
+    .qtx.shouldFail[`3;"save rejects missing required keys";".dbmaint.save.missing_arg";{.dbmaint.save[enlist[`dir]!enlist `:x;([]a:1 2)]}]
+    .qtx.shouldFail[`4;"save rejects unknown storage type";".dbmaint.save.wrong_arg";{.dbmaint.save[`dir`tblName`storage!(`:x;`t;enlist[`type]!enlist `bogus);([]a:1 2)]}]
+    .qtx.shouldTrue[`5;"save and sortOnly return template dict on non-dict arg";{(99h=type .dbmaint.save[`;()]) and 99h=type .dbmaint.sortOnly[`;()]}]
+    .qtx.nil
     ]
-  .qtx.testCase[`dbmaint2;"test dbmaint"][
+  .qtx.testCase[`dbmaint2;"test dbmaint partition + sortOnly"][
     .qtx.before[{[tmpRoot]
       data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db1"] enlist tmpRoot;`trade;`sym1;17 1 0);
-      arg:arg,.bt.md[`storage]`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time;    / partition;
-      :`data`arg!(data;arg)      
+      arg:arg,.bt.md[`storage]`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time;
+      :`data`arg!(data;arg)
       }]
     .qtx.should[`0;"create partition db";{[arg;data]
       createdFiles:.dbmaint.save[arg]data;
@@ -28,33 +50,34 @@
       }]
     .qtx.should[`2;"check date";{[data;arg]
       d:d where not null d:"D"$string key arg`dir;
-      `test`return!(all data[`date] in d;.bt.md[`dates] d)      
+      `test`return!(all data[`date] in d;.bt.md[`dates] d)
       }]
     .qtx.should[`3;"check sym column";{[dates;data;arg]
       allFiles:.os.tree arg`dir;
       allFiles:select from allFiles where not child in parent;
-      allFiles:select from allFiles where {x~key x}@'fullPath; 
+      allFiles:select from allFiles where {x~key x}@'fullPath;
       `return`test!enlist[.bt.md[`allFiles] allFiles;] min arg[`symFile]~'{key get x}@'exec fullPath from allFiles where sym like "*sym"
       }]
     .qtx.shouldTrue[`4;"check p attribute";{[allFiles]
       min `p~'{attr get x}@'exec fullPath from allFiles where sym like "*sym"
       }]
-    .qtx.shouldTrue[`5;"check compression";{[allFiles;arg]
-        t:select sym,fullPath from allFiles where fullPath like "*trade*",not sym=`.d;
-        t:update compression:{(-21!x)`logicalBlockSize`algorithm`zipLevel}@'fullPath from t;
-        0=sum sqrt sum s*s:arg[`gz] -/:t`compression
-      }]                  
+    .qtx.shouldTrue[`5;"check compression and sortOnly";{[allFiles;arg;data]
+      t:select sym,fullPath from allFiles where fullPath like "*trade*",not sym=`.d;
+      t:update compression:{(-21!x)`logicalBlockSize`algorithm`zipLevel}@'fullPath from t;
+      .dbmaint.sortOnly[arg] select date from data;
+      0=sum sqrt sum s*s:arg[`gz] -/:t`compression
+      }]
     .qtx.after[{[arg] .dbmaint.rm arg`dir; if[`dir in key arg`storage;.dbmaint.rm arg[`storage]`dir]}]
     .qtx.nil
     ]
-  .qtx.testCase[`dbmaint3;"test dbmaint"][
+  .qtx.testCase[`dbmaint3;"test dbmaint splay + sortOnly"][
     .qtx.before[{[tmpRoot]
       data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db2"] enlist tmpRoot;`trade;`sym2;17 1 0);
-      arg:arg,.bt.md[`storage] storage:`type`mode`partitionCol`partAttrCol`sortCol!`splay`auto`date`sym`time;      / splayed
-      :`data`arg!(data;arg)      
+      arg:arg,.bt.md[`storage] storage:`type`mode`partitionCol`partAttrCol`sortCol!`splay`auto`date`sym`time;
+      :`data`arg!(data;arg)
       }]
-    .qtx.should[`0;"create partition db";{[arg;data]
+    .qtx.should[`0;"create splay db";{[arg;data]
       createdFiles:.dbmaint.save[arg]data;
       :`test`return!enlist[12=count createdFiles;](1#`createdFiles)!enlist createdFiles
       }]
@@ -63,33 +86,34 @@
       }]
     .qtx.should[`2;"check date";{[data;arg]
       d:d where not null d:"D"$string key .Q.dd[arg`dir;`trade];
-      `test`return!(all data[`date] in d;.bt.md[`dates] d)      
+      `test`return!(all data[`date] in d;.bt.md[`dates] d)
       }]
     .qtx.should[`3;"check sym column";{[dates;data;arg]
       allFiles:.os.tree arg`dir;
       allFiles:select from allFiles where not child in parent;
-      allFiles:select from allFiles where {x~key x}@'fullPath; 
+      allFiles:select from allFiles where {x~key x}@'fullPath;
       `return`test!enlist[.bt.md[`allFiles] allFiles;] min arg[`symFile]~'{key get x}@'exec fullPath from allFiles where sym like "*sym"
       }]
     .qtx.shouldTrue[`4;"check p attribute";{[allFiles]
       min `p~'{attr get x}@'exec fullPath from allFiles where sym like "*sym"
       }]
-    .qtx.shouldTrue[`5;"check compression";{[allFiles;arg]
-        t:select sym,fullPath from allFiles where fullPath like "*trade*",not sym=`.d;
-        t:update compression:{(-21!x)`logicalBlockSize`algorithm`zipLevel}@'fullPath from t;
-        0=sum sqrt sum s*s:arg[`gz] -/:t`compression
-      }]                  
+    .qtx.shouldTrue[`5;"check compression and sortOnly";{[allFiles;arg;data]
+      t:select sym,fullPath from allFiles where fullPath like "*trade*",not sym=`.d;
+      t:update compression:{(-21!x)`logicalBlockSize`algorithm`zipLevel}@'fullPath from t;
+      .dbmaint.sortOnly[arg] select date from data;
+      0=sum sqrt sum s*s:arg[`gz] -/:t`compression
+      }]
     .qtx.after[{[arg] .dbmaint.rm arg`dir; if[`dir in key arg`storage;.dbmaint.rm arg[`storage]`dir]}]
     .qtx.nil
     ]
-  .qtx.testCase[`dbmaint4;"test dbmaint"][
+  .qtx.testCase[`dbmaint4;"test dbmaint flat + sortOnly"][
     .qtx.before[{[tmpRoot]
       data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db3"] enlist tmpRoot;`obk;`sym3;17 1 0);
-      arg:arg,.bt.md[`storage] storage:`type`mode`partAttrCol`sortCol!`flat`auto`sym3`time; / flat
-      :`data`arg!(data;arg)      
+      arg:arg,.bt.md[`storage] storage:`type`mode`partAttrCol`sortCol!`flat`auto`sym`time;
+      :`data`arg!(data;arg)
       }]
-    .qtx.should[`0;"create partition db";{[arg;data]
+    .qtx.should[`0;"create flat db";{[arg;data]
       createdFiles:.dbmaint.save[arg]data;
       :`test`return!enlist[1=count createdFiles;](1#`createdFiles)!enlist createdFiles
       }]
@@ -99,51 +123,51 @@
     .qtx.should[`2;"check table";{[arg]
       `return`test!enlist[.bt.md[`localData] localData:get t;] {x~key x} t:.Q.dd . arg`dir`tblName
       }]
-    .qtx.shouldTrue[`3;"check sym column";{[arg;data;localData]
-      all all (`time`sym xasc data) = localData
+    .qtx.shouldTrue[`3;"check sorted contents match";{[arg;data;localData]
+      all all (`sym`time xasc data) = localData
       }]
-    .qtx.shouldTrue[`4;"check p attribute";{[localData;arg]
-      arg[`symFile]~key@\:localData`sym
+    .qtx.shouldTrue[`4;"check p attribute and enum symFile";{[localData;arg]
+      (`p~attr localData`sym) and arg[`symFile]~key@\:localData`sym
       }]
-    .qtx.shouldTrue[`5;"check compression";{[allFiles;arg]
-        z:-21! .Q.dd . arg`dir`tblName;
-        0=sum sqrt sum s*s:arg[`gz] - z`logicalBlockSize`algorithm`zipLevel
-      }]                  
+    .qtx.shouldTrue[`5;"check compression and sortOnly";{[arg;data]
+      z:-21! .Q.dd . arg`dir`tblName;
+      .dbmaint.sortOnly[arg] data;
+      0=sum sqrt sum s*s:arg[`gz] - z`logicalBlockSize`algorithm`zipLevel
+      }]
     .qtx.after[{[arg] .dbmaint.rm arg`dir; if[`dir in key arg`storage;.dbmaint.rm arg[`storage]`dir]}]
     .qtx.nil
     ]
-  .qtx.testCase[`dbmaint5;"test dbmaint"][
+  .qtx.testCase[`dbmaint5;"test dbmaint par + sortOnly"][
     .qtx.before[{[tmpRoot]
       data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db4"] enlist tmpRoot;`trade;`sym;17 1 0);
-      arg:arg,.bt.md[`storage]storage:`type`mode`dir`partitionCol`partAttrCol`sortCol!(`par;`auto;`$.bt.print[":%0/db5"] enlist tmpRoot;`date;`sym;`time); / par
-      :`data`arg!(data;arg)      
+      arg:arg,.bt.md[`storage]storage:`type`mode`dir`partitionCol`partAttrCol`sortCol!(`par;`auto;`$.bt.print[":%0/db5"] enlist tmpRoot;`date;`sym;`time);
+      :`data`arg!(data;arg)
       }]
-    .qtx.should[`0;"create partition db";{[arg;data]
+    .qtx.should[`0;"create par db";{[arg;data]
       createdFiles:.dbmaint.save[arg]data;
       :`test`return!enlist[12=count createdFiles;](1#`createdFiles)!enlist createdFiles
       }]
     .qtx.shouldTrue[`1;"Load directory and check symFile";{[arg]
       t ~ key t:.Q.dd . arg`dir`symFile
       }]
-    .qtx.shouldTrue[`2;"check par";{[arg]
+    .qtx.shouldTrue[`2;"check par.txt exists";{[arg]
       t~key t:.Q.dd . arg[`dir],`par.txt
       }]
-    .qtx.shouldTrue[`3;"check sym column";{[arg]
+    .qtx.shouldTrue[`3;"check par.txt points to storage dir";{[arg]
       (enlist arg[`storage]`dir) ~ hsym `$read0 .Q.dd . arg[`dir],`par.txt
       }]
-    .qtx.shouldTrue[`4;"check p attribute";{[arg;data]
-      all data[`date]in "D"$string key arg[`storage]`dir
+    .qtx.shouldTrue[`4;"check partitions exist under storage dir";{[arg;data]
+      all data[`date] in "D"$string key arg[`storage]`dir
       }]
-    .qtx.shouldTrue[`5;"check compression";{[arg;createdFiles]
+    .qtx.shouldTrue[`5;"check compression and sortOnly";{[arg;createdFiles;data]
       t:select from ([]fullPath:createdFiles) where not fullPath like "*.d";
       t:update compression:{(-21!x)`logicalBlockSize`algorithm`zipLevel}@'fullPath from t;
+      .dbmaint.sortOnly[arg] select date from data;
       0=sum sqrt sum s*s:arg[`gz] -/:t`compression
-      }]                  
+      }]
     .qtx.after[{[arg] .dbmaint.rm arg`dir; if[`dir in key arg`storage;.dbmaint.rm arg[`storage]`dir]}]
     .qtx.nil
     ]
   .qtx.nil
   ;
-
-/

@@ -5,7 +5,11 @@ d)lib %btick2%/qlib/proto/proto.q
  q).import.module`btick2.proto
  q).import.module"%btick2%/qlib/proto/proto.q"
 
-.proto.summary:{} 
+.proto.summary:{ `proto`prote`proton`getb`adefine`odefine`unp }
+
+d).proto.summary
+ Return the list of public functions provided by proto
+ q) .proto.summary[]
 .import.require "%btick2%/qlib/proto/unparse.q";
 
 .proto.operator0:1!update tipe:type@'e,fnc:e from update e:{first first .[parse;enlist x;x]}@'e from ("*s";"\t ") 0: `$.import.cpath ":%btick2%/qlib/proto/proto.csv"
@@ -166,15 +170,31 @@ d)lib %btick2%/qlib/proto/proto.q
 .proto.proto1[7]:{[input;x0;x1;x2;x3;x4;x5;x6] input:@[input;`arg;:;] input[`arg]!.proto.targ@' (x0;x1;x2;x3;x4;x5;x6);.proto.proto0_[input]}
 
 
-.proto.proto:{[a;o;f]d:.proto.getb[f],`a`o!(a;o);.proto.proto0[count d`arg][d]  }
-.proto.prote:{[a;o;exn]d:`arg`exn`a`o!(1#`x;exn;a;o);.proto.proto0[count d`arg][d]  }
+.proto.proto:{[a;o;f]
+ d:.proto.getb[f],`a`o!(a;o);
+ if[not count[d`arg] in key .proto.proto0;'`proto_arity_unsupported];
+ .proto.proto0[count d`arg][d]
+ }
 
+.proto.prote:{[a;o;exn]
+ d:`arg`exn`a`o!(1#`x;exn;a;o);
+ .proto.proto0[count d`arg][d]
+ }
+
+d).proto.prote
+ Compile and evaluate a single-argument expression string with custom atom/operator overrides
+ q) .proto.prote[()!();()!();"1+x"][41]
 
 .proto.proton:{[a;o;g]
  input:.proto.getb[g],`index`val`a`o!(()!();();a;o);
- input:@[input;`exn;:;] .proto.exn input`exn ;
+ if[not count[input`arg] in key .proto.proto1;'`proto_arity_unsupported];
+ input:@[input;`exn;:;] .proto.exn input`exn;
  .proto.proto1[count input`arg][input]
  }
+
+d).proto.proton
+ AST-based expression evaluator supporting custom atom/operator/colon/return overrides
+ q) .proto.proton[()!();()!();{[x] a:x+1; a*2}][20]
 
 .proto.nil:()!()
 
@@ -198,13 +218,6 @@ d).proto.proto
  q)"Logger"
  q)(::)o:odefine[`Colon;{[x;y]show .Q.s1 (x;y);y}]()!()
  q)(::)r:proto[()!();o;{b:3+a:1+x;1+b}][1]
-
-
-/
-
-{x!@[-9!;;::]each 0x010000000a00000066,/:`byte$x}til 256
-(::)monads:-9!/:0x010000000a00000065,/:"x"$til 45
-(::)dyads:-9!/:0x010000000a00000066,/:"x"$til 37
 
 
 
