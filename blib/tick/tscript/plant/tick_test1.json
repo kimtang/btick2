@@ -1,0 +1,123 @@
+{
+    "global": {
+        "admin": {
+            "basePort": 30030,
+            "host.S": "localhost"
+        },
+        "qdata": {
+            "basePort": 31030,
+            "host.S": "localhost"
+        }
+    },
+    "admin": {
+        "dataDir.S":"data1",        
+        "process": {
+            "bus": {
+                "lib": "randomSeed,setPort,bus.server,berror.client,heartbeat.client",
+                "arg": {
+                    "setPort": {
+                        "port.q": "%basePort% + 1"
+                    }
+                }
+            },
+            "tick": {
+                "lib": "randomSeed,setPort,bus.client,berror.server,tick,tick.stream,tick.hft,tick.legacy,heartbeat.server",
+                "arg": {
+                    "setPort": {
+                        "port.q": "%basePort% + 3"
+                    }
+                }
+            },
+            "rdb": {
+                "lib": "randomSeed,setPort,bus.client,berror.client,tick,tick.sub,heartbeat.client",
+                "arg": {
+                    "setPort": {
+                        "port.q": "%basePort% + 5"
+                    }
+                }
+            },
+            "replay": {
+                "lib": "randomSeed,setPort,dbmaint,bus.client,berror.client,tick,tick.replay,heartbeat.client",
+                "arg": {
+                    "setPort": {
+                        "port.q": "%basePort% + 6"
+                    }
+                }
+            },
+            "cdb": {
+                "lib": "randomSeed,setPort,bus.client,berror.client,tick,tick.cdb,heartbeat.client",
+                "arg": {
+                    "setPort": {
+                        "port.q": "%basePort% + 7"
+                    }
+                }
+            }
+        },
+        "schema": {
+            "heartbeat": {
+                "column": "date,time,sym,pid,used,heap,peak,wmax,mmap,mphy,syms,symw",
+                "tipe": "dpsjjjjjjjjj",
+                "rattr": "*sg*********",
+                "tick.S": "default",
+                "rdb.S": "default",
+                "hdb.S": "default",
+                "replay.S": "default",
+                "storage.S":"partition"
+            },
+            "beforeExecution": {
+                "column": "date,time,uid,etime,guid,user,hdl,host,arg",
+                "tipe": "dpspgsi**",
+                "rattr": "*sg******",
+                "tick.S": "default",
+                "rdb.S": "default",
+                "hdb.S": "default",
+                "storage.S":"partition"                
+            },
+            "afterExecution": {
+                "column": "date,time,uid,ftime,guid,error",
+                "tipe": "dpspgs",
+                "rattr": "*sg***",
+                "tick.S": "default",
+                "rdb.S": "default",
+                "hdb.S": "default",
+                "storage.S":"partition"
+            },
+            "berror": {
+                "column": "date,time,uid,action,mode,time,etime,seq,eseq,result,arg,error",
+                "tipe": "dpsssppjj**s",
+                "rattr": "*sg*********",
+                "tick.S": "default",
+                "rdb.S": "default",
+                "hdb.S": "default",
+                "storage.S":"partition"
+            },
+            "reference": {
+                "column": "date,time,sym,prx,qty",
+                "tipe": "dpsfi",
+                "rattr": "*sg**",
+                "tick.S": "default",
+                "rdb.S": "default",
+                "hdb.S": "default",
+                "storage.S":"partition"
+            },
+            "reference1": {
+                "column": "month,time,sym,prx,qty",
+                "tipe": "mpsfi",
+                "rattr": "*sg**",
+                "tick.S": "default",
+                "rdb.S": "default",
+                "hdb.S": "default",
+                "storage.S":"splay"
+            },            
+            "trade": {
+                "column": "date,time,sym,prx,qty",
+                "tipe": "dpsfi",
+                "rattr": "*sg**",
+                "tick.S": "default",
+                "rdb.S": "default",
+                "hdb.S": "default",
+                "storage.S":"partition"
+            }
+        }
+    }
+}
