@@ -89,6 +89,7 @@ d).qtx.cov.btBehaviours
 .qtx.cov.instrumentLib:{[lib]
  fns:.qtx.cov.nsFuncs lib;
  {[sym]
+  if[sym=`.import.loadFile;:()];
   cur:@[get;sym;{::}];
   if[not type[cur] in 100 104h;:()];
   if[(.Q.s1 cur) like "*.qtx.cov.hit*";:()];
@@ -118,6 +119,7 @@ d).qtx.cov.btBehaviours
  if[not .qtx.cov.running;
   .qtx.cov.origLoadFile:.import.loadFile;
   .import.loadFile:{[x]
+   if[`import in .qtx.cov.activeLibs;.qtx.cov.hit `.import.loadFile];
    res:.qtx.cov.origLoadFile x;
    if[.qtx.cov.running;.qtx.cov.instrumentLib@'.qtx.cov.activeLibs];
    res

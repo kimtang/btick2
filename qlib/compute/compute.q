@@ -25,6 +25,7 @@ d).compute.summary
  q) .compute.summary[]
 
 .compute.addTask:{[tbl]
+ if[0=count tbl;:.compute.summary[]];
  cls:`uid`task`cbk except cols tbl;
  tbl:![tbl;();0b;cls#.compute.c.con];
  `.compute.con upsert tbl;
@@ -75,12 +76,13 @@ d).compute.start
  q) .compute.start 2
 
 .compute.stop:{
+ hadWorkers:0<count .compute.thread;
  .compute.active:0b;
  .compute.nthreads:0;
  hdls:exec hdl from .compute.thread where not null hdl;
  {@[x;"exit 0";()]}@'hdls;
  {@[hclose;neg x;()]}@'hdls;
- @[.pm3.kill;`all;{()}];
+ if[hadWorkers;@[.pm3.kill;`all;{()}]];
  delete from `.compute.thread;
  }
 

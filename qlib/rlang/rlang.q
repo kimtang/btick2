@@ -22,25 +22,36 @@ d).rlang.setv
  q) variable:.rlang.summary[];variable:update val:count[i]#enlist["C:\\Program Files\\R\\R-4.1.3\\bin\\i386"] from variable where val like"*R-4.1.3\\bin\\x64*"  ;.rlang.setv variable;
 
 
+.rlang.available:0b
+.rlang.calc:0b
+
 .rlang.init:{
+ .rlang.available:0b;
+ .rlang.calc:0b;
  .rlang.dll:`$.bt.print[":%btick2%/qlib/rlang/r/rserver/%zo%/rserver"] .self;
- .rlang.rclose: .rlang.dll 2:(`rclose;1);
- .rlang.ropen:  .rlang.dll  2:(`ropen;1);
- .rlang.rcmd:   .rlang.dll   2:(`rcmd;1);
- .rlang.rget0:   .rlang.dll   2:(`rget;1);
- .rlang.rset0:  .rlang.dll   2:(`rset;2);
+ ok:@[{
+  .rlang.rclose:.rlang.dll 2:(`rclose;1);
+  .rlang.ropen: .rlang.dll 2:(`ropen;1);
+  .rlang.rcmd:  .rlang.dll 2:(`rcmd;1);
+  .rlang.rget0: .rlang.dll 2:(`rget;1);
+  .rlang.rset0: .rlang.dll 2:(`rset;2);
+  1b
+  };();{[e] .bt.stdOut0[`warn;`rlang] .bt.print["R runtime unavailable: %0"] enlist e; 0b}];
+ if[not ok;:0b];
  .rlang.nsc:"kdb.";
  .rlang.i:0; / index to store the anonymous variable
  .rlang.s:.z.o;
+ .rlang.available:1b;
  .rlang.calc:1b;
- if[not `.rlang.ts in  exec arg[;0] from .bt.tme where null runAt,-11h = type@'arg[;0];.bt.action[`.rlang.ts] ()!();];
+ if[not `.rlang.ts in exec {[a] @[{x 0};a;`]} each arg from .bt.tme where null runAt;.bt.action[`.rlang.ts] ()!();];
  "r" "Sys.setenv(TZ='GMT')";
  .rlang.source"%btick2%/qlib/rlang/ggplot2_formatter.r";
+ 1b
  }
 
 d).rlang.init
  Function to init r
- q) .rlang.init[]
+ q) .rlang.init[];
  r) plot(c(1,2,3,4))
  p) c(1,2,3,4)
 
@@ -126,7 +137,7 @@ d).rlang.Rset0
  k0:key[a2] inter key k;
  cmd:.bt.print["png(%0)"]enlist ","sv k0{string[x],"=",y }'k k0;
  .rlang.rcmd .bt.print[cmd]a2;
- .rlang.Rset t:.rlang.con cmd:a; 
+ .rlang.Rset t:.rlang.con cmd:a`cmd; 
  r:.rlang.rget0 str:ssr[;"`";""] cmd;
  .rlang.rcmd "dev.off()";
  arg:.bt.md[`arg].bt.print[.bt.print["{%0}"] enlist ", "sv k0{string[x],"=",y }'k k0:k0 except `filename]a2;
@@ -194,7 +205,7 @@ d).rlang.Rset0
  result 0   
  }
 
-.rlang.sdot0:{[vname;query;arg0] "r" "%name% <- %query%()" `name`query!(name;query)}
+.rlang.sdot0:{[vname;query;arg0] "r" .bt.print["%vname% <- %query%()"] `vname`query!(vname;query)}
 .rlang.sdot1:{[vname;query;arg0] .rlang.sdot[vname;query] enlist[arg0] }
 .rlang.sdot2:{[vname;query;arg0;arg1] .rlang.sdot[vname;query] enlist[arg0;arg1] }
 .rlang.sdot3:{[vname;query;arg0;arg1;arg2] .rlang.sdot[vname;query] enlist[arg0;arg1;arg2] }
@@ -263,7 +274,11 @@ d).rlang.Rset0
  }
 
 
-.rlang.Rts:{@[.rlang.rcmd;"try(system('dir', intern = FALSE, ignore.stdout = TRUE, ignore.stderr = TRUE))";()]};
+.rlang.Rts:{
+ if[not .rlang.available;:()];
+ cmd:$["w"~.self.os;"try(system('dir', intern = FALSE, ignore.stdout = TRUE, ignore.stderr = TRUE))";"invisible(NULL)"];
+ @[.rlang.rcmd;cmd;()]
+ };
 
 .rlang.get:{if[-11h=type x;x:string x];x:(),x; .rlang.Rset t:.rlang.con x:$[10h=abs type x;x;string x];.rlang.rget .rlang.rget0 ssr[;"`";""] x }
 
@@ -298,7 +313,7 @@ d).rlang.source
  q) .rlang.source"%btick2%/qlib/rlang/ggplot2_formatter.r"
 
 
-.rlang.init[]
+.rlang.init[];
 
 
 /

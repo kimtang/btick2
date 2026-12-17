@@ -4,25 +4,6 @@ d)lib %btick2%/qlib/pm3/pm3_lin.q
  q).import.module`pm3.pm3_lin
  q).import.module"%btick2%/qlib/pm3/pm3_lin.q"
 
-.pm3.parsePs:{[lines]
- if[0=count lines;:flip`pid`name`cmd!"js*"$\:()];
- rows:{[line]
-  s:trim line;
-  if[0=count s;:()];
-  p1:s?" ";
-  pid:"J"$p1#s;
-  if[null pid;:()];
-  rest:trim p1_s;
-  p2:rest?" ";
-  name:`$p2#rest;
-  cmd:trim p2_rest;
-  enlist `pid`name`cmd!(pid;name;cmd)
-  }@'lines;
- r:raze rows;
- if[0=count r;:flip`pid`name`cmd!"js*"$\:()];
- r
- }
-
 .pm3.summary:{[pid0]
  lines:@[system;"ps -eo pid=,comm=,args=";{()}];
  procs:.pm3.parsePs lines;

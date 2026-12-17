@@ -6,8 +6,7 @@ d)lib %btick2%/qlib/pm3/pm3_win.q
 
 .pm3.summary:{[pid0]
  procs:@[system;"powershell -NoProfile -Command \"Get-CimInstance Win32_Process | Select-Object ProcessId, Name, CommandLine | ConvertTo-Csv -NoTypeInformation\"";{()}];
- if[2>count procs;:flip`pid`name`cmd!"js*"$\:()];
- procs:`pid`name`cmd xcol ("js*";", ") 0: procs;
+ procs:.pm3.parseWinCsv procs;
  if[pid0~`all;:procs];
  procs:select from procs where name like "q.exe";
  if[pid0~(::);:procs];

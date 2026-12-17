@@ -12,6 +12,7 @@ tmp/
 pm2/
 db[0-9]*/
 qtx_tmp*/
+pics/
 *.tmp
 *.sbl
 *.log
