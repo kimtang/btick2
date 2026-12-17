@@ -11,6 +11,8 @@ tdata/
 tmp/
 pm2/
 db[0-9]*/
+qtx_tmp*/
+*.tmp
 *.sbl
 *.log
 .keep

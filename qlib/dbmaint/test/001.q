@@ -14,7 +14,7 @@
     ]
   .qtx.testCase[`dbmaint2;"test dbmaint"][
     .qtx.before[{[tmpRoot]
-      data:`date`sym`time xasc([]date:10?.z.D + til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
+      data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db1"] enlist tmpRoot;`trade;`sym1;17 1 0);
       arg:arg,.bt.md[`storage]`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time;    / partition;
       :`data`arg!(data;arg)      
@@ -49,7 +49,7 @@
     ]
   .qtx.testCase[`dbmaint3;"test dbmaint"][
     .qtx.before[{[tmpRoot]
-      data:`date`sym`time xasc([]date:10?.z.D + til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
+      data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db2"] enlist tmpRoot;`trade;`sym2;17 1 0);
       arg:arg,.bt.md[`storage] storage:`type`mode`partitionCol`partAttrCol`sortCol!`splay`auto`date`sym`time;      / splayed
       :`data`arg!(data;arg)      
@@ -84,7 +84,7 @@
     ]
   .qtx.testCase[`dbmaint4;"test dbmaint"][
     .qtx.before[{[tmpRoot]
-      data:`date`sym`time xasc([]date:10?.z.D + til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
+      data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db3"] enlist tmpRoot;`obk;`sym3;17 1 0);
       arg:arg,.bt.md[`storage] storage:`type`mode`partAttrCol`sortCol!`flat`auto`sym3`time; / flat
       :`data`arg!(data;arg)      
@@ -114,7 +114,7 @@
     ]
   .qtx.testCase[`dbmaint5;"test dbmaint"][
     .qtx.before[{[tmpRoot]
-      data:`date`sym`time xasc([]date:10?.z.D + til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
+      data:`date`sym`time xasc([]date:.z.D + 10#til 3; time:10?.z.T;sym:10?`aaa`bbb`ccc;prx:10?100.0;qty:10?100);
       arg:`dir`tblName`symFile`gz!(`$.bt.print[":%0/db4"] enlist tmpRoot;`trade;`sym;17 1 0);
       arg:arg,.bt.md[`storage]storage:`type`mode`dir`partitionCol`partAttrCol`sortCol!(`par;`auto;`$.bt.print[":%0/db5"] enlist tmpRoot;`date;`sym;`time); / par
       :`data`arg!(data;arg)      
