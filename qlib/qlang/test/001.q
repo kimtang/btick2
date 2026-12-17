@@ -1,17 +1,12 @@
 
-.qtx.testSuite[`test.btick2.qlang;`repo`lib`file!`btick2`qlang`001;"test qlang"]
-  .qtx.testCase[`arg.injection1;"argument injection"][
-    .qtx.shouldEq["description";0;{[a]a}]
-    .qtx.should["description";{.qtx.out[`c`d!3 4;1b]}]
-    .qtx.shouldEq["description";4;{[d]d}]    
-    .qtx.shouldFail["description";`ifail;{'`ifail}]
+.qtx.testSuiter[`qlang1;`repo`lib`file!`btick2`qlang`001;"test qlang"]
+  .qtx.before[{.bt.md[`loadResult] .import.module`qlang}]
+  .qtx.testCase[`qlang1;"load and atom table"][
+    .qtx.shouldTrue[`0;"file loaded successfully";{[loadResult] null loadResult`error}]
+    .qtx.shouldTrue[`1;"atoms table non-empty with expected columns";{(0<count .qlang.atoms) and all `t`ind`k`n`z`e in cols .qlang.atoms}]
+    .qtx.shouldTrue[`2;"zeros and ones match atoms row count";{(count .qlang.atoms) = count .qlang.zeros}]
+    .qtx.shouldTrue[`3;"ones matches atoms row count";{(count .qlang.atoms) = count .qlang.ones}]
     .qtx.nil
     ]
-  .qtx.argument[`a`b`c!0 1 2]
-  .qtx.testCase[`test.qlang.1;"test qlang"][
-    .qtx.before[{`a`b`c`d!3 4 5 6}]
-    .qtx.shouldEq["description";3;{[a]a}]
-    .qtx.shouldEq["description";6;{[d]d}]    
-    .qtx.nil
-    ]    
-  .qtx.nil;
+  .qtx.nil
+  ;

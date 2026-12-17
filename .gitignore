@@ -10,8 +10,10 @@ data1/
 tdata/
 tmp/
 pm2/
+db[0-9]*/
 *.sbl
 *.log
+.keep
 
 # kdb+ licenses & local secrets
 *.lic
