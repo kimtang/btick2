@@ -26,7 +26,7 @@ d)lib %btick2%/qlib/qtx/watchTest.q
  .watchTest.con.heartbeat:(" *";"* ") .watchTest.ind mod 2;
  .watchTest.con.status:`init;
  .watchTest.con.message:`;
- .watchTest.con.rsummary:2!flip`sha`uid`cnt`pass`pass_ratio`stime`dtime!();
+ .watchTest.con.rsummary:2!flip`sha`uid`cnt`pass`fail`skip`stime`dtime`pass_ratio!();
  .watchTest.con.details:();
  }
 
@@ -105,7 +105,7 @@ d)lib %btick2%/qlib/qtx/watchTest.q
  r:.qtx.execute .qtx.con;
  .watchTest.con.heartbeat: (" *";"* ") .watchTest.ind mod 2;
  .watchTest.con.status:`change;
- .watchTest.con.message: `$.bt.print["Change: %file%"] ``status`file!enlist[`;`change;]first exec sPath from result where changed,not null error; 
+ .watchTest.con.message: `$.bt.print["Change: %file%"] ``status`file!enlist[`;`change;]first exec sPath from result where null error;
  .watchTest.con.rsummary: .qtx.rsummary0 r lj .qtx.con;
  .watchTest.con.details:r; 
  }
