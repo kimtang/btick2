@@ -1,4 +1,35 @@
+# Legacy / local-only directories
 qlib/console
 qlib/fdb
 qlib/qtx/allTest/*
 excel
+
+# Generated runtime, plant, and test data artifacts
+data/
+data1/
+tdata/
+tmp/
+pm2/
+*.sbl
+*.log
+
+# kdb+ licenses & local secrets
+*.lic
+
+# Python / R / C++ build artifacts
+__pycache__/
+*.py[cod]
+.Rhistory
+.RData
+build/
+out/
+
+# Editor & OS junk
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
