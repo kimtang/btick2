@@ -1,0 +1,125 @@
+name: btick2 CI
+
+on:
+  push:
+    branches: [main, "harden/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  static-checks:
+    name: Static Hygiene & JSON Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate JSON configs & plant definitions
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+          files = sorted(
+              glob.glob("plant/*.json")
+              + glob.glob("plant/**/schemas/**/*.json", recursive=True)
+              + glob.glob("qlib/repository/template/**/*.json", recursive=True)
+          )
+          assert files, "No JSON files found to validate"
+          for path in files:
+              with open(path, "r", encoding="utf-8") as fh:
+                  json.load(fh)
+              print(f"OK JSON: {path}")
+          PY
+
+      - name: Verify every qlib/ and blib/ module has doc, .dignore, and test/001.q
+        run: |
+          set -euo pipefail
+          missing=0
+          for root in qlib blib; do
+            for dir in "$root"/*/; do
+              mod="$(basename "$dir")"
+              for req in "$dir/$mod.md" "$dir/.dignore" "$dir/test/001.q"; do
+                if [[ ! -f "$req" ]]; then
+                  echo "MISSING: $req"
+                  missing=1
+                fi
+              done
+            done
+          done
+          exit "$missing"
+
+      - name: Verify test files end with trailing semicolon
+        run: |
+          python3 - <<'PY'
+          import glob, sys
+          bad = []
+          for path in sorted(glob.glob("qlib/*/test/*.q") + glob.glob("blib/*/test/*.q")):
+              with open(path, "r", encoding="utf-8") as fh:
+                  lines = [ln.strip() for ln in fh if ln.strip()]
+              if not lines or not lines[-1].endswith(";"):
+                  bad.append((path, lines[-1] if lines else "<empty>"))
+          if bad:
+              for p, last in bad:
+                  print(f"MISSING TRAILING SEMICOLON: {p} -> {last}")
+              sys.exit(1)
+          print("All qlib/ and blib/ test files end cleanly with ';'.")
+          PY
+
+      - name: Shellcheck bash scripts
+        run: |
+          bash -n qpm.sh
+          bash -n scripts/test.sh
+
+  kdb-tests-linux:
+    name: kdb+ Full Suite (Linux)
+    needs: static-checks
+    runs-on: ubuntu-latest
+    # Runs automatically once Q_ARCHIVE_URL and Q_LICENSE_B64 repository secrets are configured
+    if: ${{ secrets.Q_ARCHIVE_URL != '' && secrets.Q_LICENSE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kdb+ & license
+        env:
+          Q_ARCHIVE_URL: ${{ secrets.Q_ARCHIVE_URL }}
+          Q_LICENSE_B64: ${{ secrets.Q_LICENSE_B64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/qhome" "$RUNNER_TEMP/qlic"
+          curl -fsSL "$Q_ARCHIVE_URL" -o "$RUNNER_TEMP/q.zip"
+          unzip -q "$RUNNER_TEMP/q.zip" -d "$RUNNER_TEMP/qhome"
+          printf '%s' "$Q_LICENSE_B64" | base64 -d > "$RUNNER_TEMP/qlic/kc.lic"
+          chmod +x "$RUNNER_TEMP/qhome/l64/q"
+          echo "QHOME=$RUNNER_TEMP/qhome" >> "$GITHUB_ENV"
+          echo "QLIC=$RUNNER_TEMP/qlic" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/qhome/l64" >> "$GITHUB_PATH"
+
+      - name: Run full btick2 test & coverage suite
+        run: ./scripts/test.sh --mode full --workers 4 --isolate
+
+  kdb-tests-windows:
+    name: kdb+ Full Suite (Windows)
+    needs: static-checks
+    runs-on: windows-latest
+    if: ${{ secrets.Q_ARCHIVE_URL_WIN != '' && secrets.Q_LICENSE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kdb+ & license
+        shell: pwsh
+        env:
+          Q_ARCHIVE_URL_WIN: ${{ secrets.Q_ARCHIVE_URL_WIN }}
+          Q_LICENSE_B64: ${{ secrets.Q_LICENSE_B64 }}
+        run: |
+          $qhome = Join-Path $env:RUNNER_TEMP 'qhome'
+          $qlic  = Join-Path $env:RUNNER_TEMP 'qlic'
+          New-Item -ItemType Directory -Path $qhome, $qlic -Force | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'q.zip'
+          Invoke-WebRequest -Uri $env:Q_ARCHIVE_URL_WIN -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $qhome -Force
+          [System.IO.File]::WriteAllBytes((Join-Path $qlic 'kc.lic'), [System.Convert]::FromBase64String($env:Q_LICENSE_B64))
+          "QHOME=$qhome" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "QLIC=$qlic"   | Out-File -FilePath $env:GITHUB_ENV -Append
+          (Join-Path $qhome 'w64') | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Run full btick2 test & coverage suite
+        shell: pwsh
+        run: .\scripts\test.ps1 -Mode full -Workers 4 -Isolate
