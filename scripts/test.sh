@@ -27,7 +27,7 @@ while [[ $# -gt 0 ]]; do
     --timeout)  TIMEOUT="$2"; shift 2 ;;
     --q)        Q_EXE="$2"; shift 2 ;;
     -h|--help)
-      echo "Usage: $0 [--mode test|coverage|bootstrap|validate|full] [--root all|qlib|blib] [--lib all|a,b] [--isolate] [--workers N] [--timeout S] [--q /path/to/q]"
+      echo "Usage: $0 [--mode test|coverage|bootstrap|validate|systest|full] [--root all|qlib|blib] [--lib all|a,b] [--isolate] [--workers N] [--timeout S] [--q /path/to/q]"
       exit 0
       ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
@@ -105,4 +105,9 @@ if [[ "$MODE" == "full" ]]; then
     echo "=== qtx test all (-isolate 1) ==="
     "$Q_EXE" qtx.q -repo btick2 -root "$ROOT" -lib "$LIB" -isolate 1 -timeout "$TIMEOUT" test all
   fi
+fi
+
+if [[ "$MODE" == "systest" || "$MODE" == "full" ]]; then
+  echo "=== systest (multi-process plant integration tests) ==="
+  "$Q_EXE" qtx.q -config "$REPO_ROOT/systest/systest.json" -repo systest -lib "$LIB" -timeout "$TIMEOUT" test all
 fi

@@ -66,7 +66,8 @@ d).hopen.connect
  Open a single IPC handle for a connection record, returning the record with hdl populated (or 0ni on failure)
  q) .hopen.connect `uid`host`port`user`passwd`hdl!(`p1;`localhost;5000;`;"";0ni)
 
-.bt.addDelay[`.hopen.loop]{`tipe`time!(`in;first 00:00:07+1?7)}
+if[()~key `.hopen.loopDelay;.hopen.loopDelay:{first 00:00:07+1?7}];
+.bt.addDelay[`.hopen.loop]{`tipe`time!(`in;$[100h=type .hopen.loopDelay;.hopen.loopDelay[];.hopen.loopDelay])}
 
 .bt.add[`.hopen.init`.hopen.loop;`.hopen.loop]{
  a:0!select from .hopen.con where null hdl, not null uid;

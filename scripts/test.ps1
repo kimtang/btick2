@@ -10,7 +10,7 @@
   .\scripts\test.ps1 -Mode full
 #>
 param(
-  [ValidateSet('test','coverage','bootstrap','validate','full')]
+  [ValidateSet('test','coverage','bootstrap','validate','systest','full')]
   [string]$Mode = 'test',
   [ValidateSet('all','qlib','blib')]
   [string]$Root = 'all',
@@ -111,6 +111,14 @@ try {
       $rc = Invoke-Q @('qtx.q', '-repo', 'btick2', '-root', $Root, '-lib', $Lib, '-isolate', '1', '-timeout', "$Timeout", 'test', 'all')
       if ($rc -ne 0) { $ExitCode = $rc; throw "isolated run failed (exit $rc)" }
     }
+  }
+
+  if ($Mode -eq 'systest' -or $Mode -eq 'full') {
+    Write-Host "=== systest (multi-process plant integration tests) ===" -ForegroundColor Cyan
+    $sysCfg = (Join-Path $RepoRoot 'systest\systest.json') -replace '\\','/'
+    $sysArgs = @('qtx.q', '-config', $sysCfg, '-repo', 'systest', '-lib', $Lib, '-timeout', "$Timeout", 'test', 'all')
+    $rc = Invoke-Q $sysArgs
+    if ($rc -ne 0) { $ExitCode = $rc; if ($Mode -eq 'full') { throw "systest failed (exit $rc)" } }
   }
 
   $sw.Stop()

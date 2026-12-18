@@ -126,6 +126,24 @@
         (1b;`pass) ~ (row[r;`s_hk.after])`pass`status
         )
       }]
+    .qtx.shouldTrue[`1;"interactive debug helpers steps, runBefore, runStep, and runAfter step cleanly";{
+      .qtxdbg.clean:0b;
+      .qtx.testSuite[`s_dbg;`repo`lib`file!`btick2`qtx`inner;"dbg"]
+        .qtx.argument[enlist[`a]!enlist 10]
+        .qtx.before[{enlist[`b]!enlist 32}]
+        .qtx.after[{.qtxdbg.clean:1b}]
+        .qtx.testCase[`tc;"tc"][
+          .qtx.shouldTrue[`0;"sum";{[a;b] 42=a+b}]
+          .qtx.nil] .qtx.nil;
+      st:.qtx.steps `s_dbg;
+      arg:.qtx.runBefore `s_dbg;
+      stepRes:.qtx.runStep `s_dbg.tc.0;
+      .qtx.runAfter `s_dbg;
+      delete from `.qtx.con where uid=`s_dbg;
+      okClean:.qtxdbg.clean;
+      delete qtxdbg from `.;
+      (1=count st) and (`s_dbg.tc.0~first st`auid) and (32~arg`b) and (1b~stepRes) and okClean and not `s_dbg in key .qtx.dbgArg
+      }]
     .qtx.nil
     ]
 

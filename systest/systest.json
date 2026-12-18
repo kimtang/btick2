@@ -1,0 +1,15 @@
+{
+  "dependsOn": {
+    "repository": {
+      "systest": {
+        "path": "%btick2%/systest"
+      }
+    }
+  },
+  "pm2": {
+    "default": {
+      "repo.s": "systest",
+      "plant.s": "test_bus"
+    }
+  }
+}

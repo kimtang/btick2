@@ -259,7 +259,7 @@ d).import.pconfig
  if[(not 99h=type dep) or not `repository in key dep;:empty];
  r:dep`repository;
  if[(not 99h=type r) or 0=count r;:empty];
- ([]name:key r; path:{$[99h=type x;x`path;x]}@'value r)
+ ([]name:key r; path:{p:$[99h=type x;x`path;x]; $[10h=type p;.bt.print[p] .self;p]}@'value r)
  }
 
 .import.init:{

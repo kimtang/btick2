@@ -1,0 +1,60 @@
+{
+  "global": {
+    "ex1": {
+      "basePort": 46000,
+      "host.s": "localhost"
+    },
+    "ex2": {
+      "basePort": 46100,
+      "host.s": "localhost"
+    }
+  },
+  "ex1": {
+    "process": {
+      "bus": {
+        "lib": "randomSeed,setPort,bus_fast,bus.server",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 1"
+          }
+        }
+      },
+      "client1": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 2"
+          }
+        }
+      },
+      "client2": {
+        "lib": "randomSeed,setPort,bus_probe,bus.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 3"
+          }
+        }
+      }
+    }
+  },
+  "ex2": {
+    "process": {
+      "bus": {
+        "lib": "randomSeed,setPort,bus_fast,bus.server",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 1"
+          }
+        }
+      },
+      "client3": {
+        "lib": "randomSeed,setPort,bus_probe,bus.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 3"
+          }
+        }
+      }
+    }
+  }
+}

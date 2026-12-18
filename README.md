@@ -9,6 +9,7 @@ A modular, cross-platform (Windows / Linux / macOS) kdb+/q framework for behavio
 - **`qlib/` (24 modules)** — General-purpose libraries usable in any q session (behaviour engine, module loader, test runner, IPC, process management, data/HDB utilities, lightweight pub/sub TP, R integration).
 - **`blib/` (6 modules)** — `.action.init` plant-process behaviour plugins (`berror`, `bus`, `heartbeat`, `randomSeed`, `setPort`, `tick`) loaded dynamically by `action.q` inside managed plant processes.
 - **`plant/`** — Ready-to-run declarative JSON plant topologies (`base.json`, `dev.json`, `bus.json`, `tick.json`) with `"extends"` template inheritance, optional external `schemas/<env>/*.json`, and multi-instance scaling (`"instance": N`).
+- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (e.g. `test_bus` across 5 live processes).
 
 ## Quick Start
 
@@ -79,6 +80,7 @@ Use the cross-platform runner scripts (automatically isolate `btick2Home` to a t
 powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1 -Workers 4
 powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1 -Mode coverage
+powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1 -Mode systest
 powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1 -Mode full -Isolate
 ```
 
@@ -87,6 +89,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1 -Mode full -Isolate
 ./scripts/test.sh
 ./scripts/test.sh --workers 4
 ./scripts/test.sh --mode coverage --root blib
+./scripts/test.sh --mode systest
 ./scripts/test.sh --mode full --isolate
 ```
 

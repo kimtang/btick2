@@ -460,3 +460,60 @@ d).qtx.failures
 d).qtx.putArg
  Populate the root namespace with the injected argument values from the latest run of auid0 for interactive debugging
  q) .qtx.putArg`qtx1.assertions.0
+
+.qtx.dbgArg:enlist[`]!enlist (()!())
+
+.qtx.steps:{[uid0]
+ s:0!select from .qtx.con where uid=uid0;
+ select idx:i,auid,mode:testCase_test_mode,desc0:testCase_test_desc0 from s
+ }
+
+d).qtx.steps
+ List all registered test steps (idx, auid, mode, desc0) for suite uid0
+ q) .qtx.steps `sys_bus1
+
+.qtx.runBefore:{[uid0]
+ s:0!select from .qtx.con where uid=uid0;
+ if[0=count s;'`.qtx.suite.notfound];
+ r0:first s;
+ arg:((1#`)!1#{}),$[99h=type r0`argument;r0`argument;()!()];
+ res:.bt.execute[r0`before] arg;
+ if[99h=type res;arg:arg,res];
+ .qtx.dbgArg[uid0]:arg;
+ arg
+ }
+
+d).qtx.runBefore
+ Execute only the suite-level .qtx.before hook for uid0, caching injected args in .qtx.dbgArg[uid0] for interactive stepping
+ q) .qtx.runBefore `sys_bus1
+
+.qtx.runStep:{[auid0]
+ s:0!select from .qtx.con where auid=auid0;
+ if[0=count s;'`.qtx.step.notfound];
+ r0:first s;
+ uid0:r0`uid;
+ arg:$[uid0 in key .qtx.dbgArg;.qtx.dbgArg uid0;((1#`)!1#{}),$[99h=type r0`argument;r0`argument;()!()]];
+ if[99h=type r0`testCase_argument;arg:arg,r0`testCase_argument];
+ td:r0`testCase_test_data;
+ if[not 99h=type td;:(::)];
+ if[not `fnc in key td;:(::)];
+ .bt.execute[td`fnc] arg
+ }
+
+d).qtx.runStep
+ Execute a single registered test assertion by auid using cached .qtx.dbgArg from .qtx.runBefore
+ q) .qtx.runStep `sys_bus1.busSystemFlow.1
+
+.qtx.runAfter:{[uid0]
+ s:0!select from .qtx.con where uid=uid0;
+ if[0=count s;'`.qtx.suite.notfound];
+ r0:first s;
+ arg:$[uid0 in key .qtx.dbgArg;.qtx.dbgArg uid0;((1#`)!1#{}),$[99h=type r0`argument;r0`argument;()!()]];
+ res:.bt.execute[r0`after] arg;
+ .qtx.dbgArg:uid0 _ .qtx.dbgArg;
+ res
+ }
+
+d).qtx.runAfter
+ Execute only the suite-level .qtx.after hook for uid0 and clear cached .qtx.dbgArg[uid0]
+ q) .qtx.runAfter `sys_bus1

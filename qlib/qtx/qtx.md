@@ -156,3 +156,36 @@ Arguments merge in order (later overrides earlier):
 .qtx.loadErrors                  / any test files that failed to load
 .qtx.putArg`qtx1.assertions.0    / load injected args into root namespace for debugging
 ```
+
+## How-To: Interactive Step-by-Step Debugging
+
+Every `qtx` test file (both unit tests and `systest/` multi-process suites) can be loaded without auto-running and stepped through interactively in a `q)` session:
+
+```q
+/ 1. Load qtx with autoRun disabled, then load the test file
+\l qlib.q
+.import.require `qtx
+.qtx.autoRun:0b
+\l qlib/plant/test/001.q         / registers suite into .qtx.con without running it
+
+/ 2. Inspect all steps in the suite
+.qtx.steps `plant1
+
+/ 3. Run ONLY .qtx.before (caches injected args in .qtx.dbgArg[`plant1])
+.qtx.runBefore `plant1
+
+/ 4. Run individual assertions one by one (or run ad-hoc expressions in q)
+.qtx.runStep `plant1.plantCore.2
+.qtx.runStep `plant1.plantExtendsAndMulti.0
+
+/ 5. Run ONLY .qtx.after to clean up temp files / spawned processes
+.qtx.runAfter `plant1
+```
+
+| Helper | Purpose |
+|---|---|
+| `.qtx.steps[uid]` | List `idx`, `auid`, `mode`, `desc0` for all steps in suite `uid` |
+| `.qtx.runBefore[uid]` | Execute `.qtx.before` only and cache returned args in `.qtx.dbgArg[uid]` |
+| `.qtx.runStep[auid]` | Execute a single assertion body using cached `.qtx.dbgArg` |
+| `.qtx.runAfter[uid]` | Execute `.qtx.after` only and clear `.qtx.dbgArg[uid]` |
+| `.qtx.putArg[auid]` | Copy injected argument values from the last run into the root namespace |
