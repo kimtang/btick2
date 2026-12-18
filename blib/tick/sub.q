@@ -51,7 +51,7 @@ ipd:{[tname;data]}
  .bt.action[`.hopen.add]@'enlist`uid`host`port`user`passwd#t;
  }
 
-.bt.addIff[`.tick.success]{[result] (`con in key `.tick) and 0<count select from result where uid in .tick.con`uid }
+.bt.addIff[`.tick.success]{[result] if[not `con in key `.tick;:0b]; 0<count select from result where uid in .tick.con`uid }
 .bt.add[`.hopen.success;`.tick.success]{[result]
  result:select from result where uid in .tick.con`uid;
  .tick.con:.tick.con lj 1!result:select uid,hdl from result;
@@ -81,7 +81,7 @@ ipd:{[tname;data]}
 
 .bt.addIff[`.tick.sub]{[logFiles] (0=count logFiles) or not 1 <= count select from logFiles where not replayed }
 .bt.add[`.tick.replay.logFiles`.tick.init.logFiles;`.tick.sub]{[proc0;logFiles]
- {[r] if[(99h=type r) and (not null r`L) and 0<r`j;@[-11!;r`j`L;{()}]]}@'{[proc0;x]
+ {[r] if[99h=type r;if[(not null r`L) and 0<r`j;@[-11!;r`j`L;{()}]]]}@'{[proc0;x]
   luid0:first exec luid from .tick.con where hdl = x;
   con:select env,proc:proc0`proc,tname from .tick.schemas where luid0 in\:tick;
   x (`.bt.action;`.tick.sub;`uid`con!(proc0`uid;con))
@@ -91,7 +91,7 @@ ipd:{[tname;data]}
 
 .bt.add[`.hopen.pc;`.tick.pc]{[zw] update hdl:0ni,sub:0b from `.tick.con where zw = hdl; }
 
-.bt.addIff[`.tick.eod]{[payload] payload:raze payload; (`con in key `.tick) and payload[`uid] in .tick.con`uid }
+.bt.addIff[`.tick.eod]{[payload] if[not `con in key `.tick;:0b]; payload:raze payload; payload[`uid] in .tick.con`uid }
 .bt.add[`;`.tick.eod]{[payload]
  payload:raze payload;
  tnames:exec tname from .tick.schemas where payload[`luid] in/:tick;

@@ -122,9 +122,11 @@ d).pm2.resolveTarget
 .pm2.qconTarget:{[row]
  port:row`port;
  if[null port;
-  if[(`pm2File in key row) and row[`pm2File]~key row`pm2File;
-   pf:@[get;row`pm2File;()!()];
-   if[(99h=type pf) and `port in key pf;port:pf`port];
+  if[`pm2File in key row;
+   if[row[`pm2File]~key row`pm2File;
+    pf:@[get;row`pm2File;()!()];
+    if[99h=type pf;if[`port in key pf;port:pf`port]];
+    ];
    ];
   ];
  if[null port;
@@ -132,7 +134,7 @@ d).pm2.resolveTarget
   '`.pm2.port.missing
   ];
  host:$[null row`host;`localhost;row`host];
- a:$[(`arg in key row) and 99h=type row`arg;row`arg;()!()];
+ a:$[`arg in key row;$[99h=type row`arg;row`arg;()!()];()!()];
  u:$[`user in key a;a`user;`user in key row;row`user;`];
  pw:$[`passwd in key a;a`passwd;`passwd in key row;row`passwd;""];
  uStr:$[10h=type u;u;null u;"";string u];
@@ -224,7 +226,7 @@ d).pm2.qconTarget
 
 .bt.addIff[`.pm2.qcon]{[cmd] cmd = `qcon}
 .bt.add[`.pm2.action;`.pm2.qcon]{[allData;process;proc0]
- target:$[(`uid in key allData) and not null allData`uid;allData`uid;$[proc0=`all;`;proc0]];
+ target:$[`uid in key allData;$[not null allData`uid;allData`uid;$[proc0=`all;`;proc0]];$[proc0=`all;`;proc0]];
  row:.pm2.resolveTarget[process;allData`env;target];
  qtarget:.pm2.qconTarget row;
  -1 "PM2_QCON=",qtarget;

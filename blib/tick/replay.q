@@ -13,7 +13,7 @@ upd0:{[i;tname;data]
  data:.tick.addCols[tname;data];
  u:$[tname in key .tick.u;.tick.u tname;(::)];
  if[type[u] in 100 104h;data:u data];
- tname insert `int xcols update int:i from data;
+ tname insert `int xcols update int:"i"$i from data;
  }
 
 ipd:{[tname;data]}
@@ -50,16 +50,18 @@ ipd:{[tname;data]}
 .bt.add[`.bus.client.con.success;`.tick.waitForTick]{ `topic`payload!(`.tick.askForLogs;.tick.con) }
 .bt.addOnlyBehaviour[`.tick.waitForTick]`.bus.sendTweet;
 
-.bt.addIff[`.tick.logFiles]{[payload] payload:raze payload; (`con in key `.tick) and payload[`uid] in .tick.con`uid }
+.bt.addIff[`.tick.logFiles]{[payload] if[not `con in key `.tick;:0b]; payload:raze payload; payload[`uid] in .tick.con`uid }
 .bt.add[`;`.tick.logFiles]{[payload]
  payload:raze payload;
- t:flip select date:payload`d,file:payload`logFiles from ([]);
+ f:(),payload`logFiles;
+ if[0=count f;:()];
+ t:([]date:count[f]#payload`d;file:f);
  t:update num:{"J"$last "." vs x}@'string file,replay:0b from t;
  .tick.files:`date`num xasc 0!(2!t) uj 2!.tick.files;
  }
 
 .bt.addDelay[`.tick.replay.loop]{`tipe`time!(`in;00:00:01)}
-.bt.addIff[`.tick.replay.loop]{ (`files in key `.tick) and 0<count select from .tick.files where not replay }
+.bt.addIff[`.tick.replay.loop]{ if[not `files in key `.tick;:0b]; 0<count select from .tick.files where not replay }
 .bt.add[`.tick.logFiles`.tick.replay.loop;`.tick.replay.loop]{
  a:first select from .tick.files where not replay;
  symFileSt:.Q.dd[.tick.cdbPath](`staging;a`date;.tick.symFile);
@@ -88,7 +90,7 @@ ipd:{[tname;data]}
   }[allData]@'.tick.schemas;
  }
 
-.bt.addIff[`.tick.eod]{[payload] payload:raze payload; (`con in key `.tick) and any .tick.con[`uid] = payload`uid }
+.bt.addIff[`.tick.eod]{[payload] if[not `con in key `.tick;:0b]; payload:raze payload; any .tick.con[`uid] = payload`uid }
 
 .bt.add[`;`.tick.eod]{[payload]
  payload:raze payload;
@@ -98,7 +100,7 @@ ipd:{[tname;data]}
  t:`date`num xasc 0!(2!t) uj 2!select from .tick.files where file in t`file;
  delete from `.tick.files where file in t`file;
  .bt.action[`.tick.replay.logFile]@'select from t where not replay;
- s:([]date:payload`d;staging:enlist `$.bt.print[":%dataDir%/%env%/%proc%/staging/%d%"] payload,.self.proc);
+ s:([]date:payload`d;staging:enlist .Q.dd[.tick.cdbPath;`staging,payload`d]);
  s:ungroup update tname:key@'staging from s;
  s:update staging:staging .Q.dd'tname from s;
  s:ungroup update column:key@'staging from s;
@@ -117,7 +119,7 @@ ipd:{[tname;data]}
  }
 
 .bt.addDelay[`.tick.saveTbl]{`tipe`time!(`in;00:00:01)}
-.bt.addIff[`.tick.saveTbl]{ (`eod in key `.tick) and 0<count select from .tick.eod where not saved }
+.bt.addIff[`.tick.saveTbl]{ if[not `eod in key `.tick;:0b]; 0<count select from .tick.eod where not saved }
 
 .bt.add[`.tick.eod`.tick.saveTbl;`.tick.saveTbl]{
  t:first exec tname from .tick.eod where not saved;
@@ -136,7 +138,7 @@ ipd:{[tname;data]}
  dpath set .tick.c t;
  }
 
-.bt.addIff[`.tick.send.replay.eod]{ (`eod in key `.tick) and 0=count select from .tick.eod where not saved }
+.bt.addIff[`.tick.send.replay.eod]{ if[not `eod in key `.tick;:0b]; 0=count select from .tick.eod where not saved }
 .bt.add[`.tick.saveTbl;`.tick.send.replay.eod]{
  `topic`payload!(`.replay.eod;.self.proc,.bt.md[`eod] .tick.eod)
  }

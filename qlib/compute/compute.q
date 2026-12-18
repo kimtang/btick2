@@ -49,7 +49,7 @@ d).compute.reset
  q) .compute.reset[]
 
 .compute.initThread:{[cmd]
- hdls:exec hdl from .compute.thread where not null hdl;
+ hdls:exec hdl from .compute.thread where (not null hdl), hdl<>0i;
  {@[x;y;()]}[;cmd]@'hdls
  }
 
@@ -76,13 +76,13 @@ d).compute.start
  q) .compute.start 2
 
 .compute.stop:{
- hadWorkers:0<count .compute.thread;
+ uids:exec uid from .compute.thread;
  .compute.active:0b;
  .compute.nthreads:0;
- hdls:exec hdl from .compute.thread where not null hdl;
+ hdls:exec hdl from .compute.thread where (not null hdl), hdl<>0i;
  {@[x;"exit 0";()]}@'hdls;
  {@[hclose;neg x;()]}@'hdls;
- if[hadWorkers;@[.pm3.kill;`all;{()}]];
+ if[0<count uids;@[.pm3.kill;uids;{()}]];
  delete from `.compute.thread;
  }
 
@@ -119,7 +119,7 @@ d).compute.stop
  if[0=count threads;:()];
  num:min count[threads],count[.compute.thread] - .compute.nthreads;
  uids:num#exec uid from threads;
- hdls:exec hdl from .compute.thread where uid in uids, not null hdl;
+ hdls:exec hdl from .compute.thread where uid in uids, (not null hdl), hdl<>0i;
  {@[x;"exit 0";()]}@'hdls;
  .pm3.kill uids;
  delete from `.compute.thread where uid in uids;

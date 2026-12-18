@@ -100,7 +100,7 @@ d)lib %btick2%/blib/tick/stream.q
 upd:{[tname;data] .bt.action[`.tick.upd] `tname`data!($[10h=type tname;`$;(::)] tname;data); }
 ipd:{[tname;data] .bt.action[`.tick.ipd] `tname`data!($[10h=type tname;`$;(::)] tname;data); }
 
-.bt.addIff[`.tick.askForLogs]{[payload] (`proc in key `.self) and .self.proc[`uid] in (raze payload)`uid}
+.bt.addIff[`.tick.askForLogs]{[payload] if[not `proc in key `.self;:0b]; .self.proc[`uid] in (raze payload)`uid}
 .bt.add[`;`.tick.askForLogs]{`topic`payload!(`.tick.logFiles;`uid`logFiles`d#.tick,.self.proc)}
 
 .bt.addOnlyBehaviour[`.tick.askForLogs]`.bus.sendTweet;

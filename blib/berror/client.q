@@ -22,7 +22,7 @@ d)lib %btick2%/blib/berror/client.q
 
 .bt.addIff[`.berror.tweet]{[berror] 0 < count berror}
 .bt.add[`.berror.bcheckError;`.berror.tweet]{[berror]
- u:$[`proc in key `.self;$[(99h=type .self.proc) and `uid in key .self.proc;.self.proc`uid;`self];`self];
+ u:$[`proc in key `.self;$[99h=type .self.proc;$[`uid in key .self.proc;.self.proc`uid;`self];`self];`self];
  `topic`payload!enlist[`.berror.receiveError;] `uid xcols update date:.z.D,time:.z.P,uid:u from berror
  }
 

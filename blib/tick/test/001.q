@@ -115,14 +115,24 @@
       cntAfterEod:count get `tkt_trade;
       (1=count lg) and (2=cntAfterReplay) and 0=cntAfterEod
       }]
-    .qtx.shouldTrue[`1;"tick.replay initializes schemas, hattr, symFile, osymFile, and cdb root files";{
+    .qtx.shouldTrue[`1;"tick.replay initializes schemas, queues logFiles, replays TP log to staging, and waitForTick emits askForLogs";{
       .import.module`tick.replay;
       pRep:first select from .tkt.process where proc=`replay;
+      pTick:first select from .tkt.process where proc=`tick;
       .self.proc:pRep; .self.process:.tkt.process; .self.schema:.tkt.schema;
       .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRep;.tkt.schema;.tkt.process);
       symP:`$.bt.print["%cdbPath%/root/%symFile%"] .tick;
       parP:`$.bt.print["%cdbPath%/root/par.txt"] .tick;
-      (`devsym~.tick.symFile) and (`odevsym~.tick.osymFile) and (symP~key symP) and (parP~key parP) and (0<count .tick.hattr)
+      wt:.bt.action[`.tick.waitForTick] ()!();
+      .bt.action[`.tick.logFiles] .bt.md[`payload] enlist pTick,`d`logFiles!(.z.D;enlist .tkt.savedLog);
+      delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.replay.loop~/:{[a] @[{x 0};a;`]} each arg;
+      .bt.action[`.tick.replay.loop] ()!();
+      delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.replay.loop~/:{[a] @[{x 0};a;`]} each arg;
+      replayedOk:(1=count .tick.files) and first .tick.files`replay;
+      stagedDir:.Q.dd[.tick.cdbPath;`staging,.z.D];
+      stagedOk:0<count key stagedDir;
+      (`devsym~.tick.symFile) and (`odevsym~.tick.osymFile) and (symP~key symP) and (parP~key parP) and (0<count .tick.hattr) and
+      (`.tick.askForLogs~wt`topic) and replayedOk and stagedOk
       }]
     .qtx.shouldTrue[`2;"tick.cdb initializes cdb path and replay luid list cleanly";{
       .import.module`tick.cdb;

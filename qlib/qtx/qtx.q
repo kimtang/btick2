@@ -164,7 +164,7 @@ d).qtx.skipNow
  Signal a runtime skip from inside a test assertion body
  q) .qtx.skipNow"pykx not installed"
 
-.qtx.isSkipErr:{[err] (not null err) and (string err) like "qtx.skip:*"}
+.qtx.isSkipErr:{[err] if[10h=type err;:err like "qtx.skip:*"]; if[not -11h=type err;:0b]; (not null err) and (string err) like "qtx.skip:*"}
 
 .qtx.skipReason:{[err] 9_string err}
 

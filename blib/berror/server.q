@@ -22,7 +22,7 @@ d)lib %btick2%/blib/berror/server.q
 
 .bt.addIff[`.berror.upd]{[berror] 0 < count berror}
 .bt.add[`.berror.checkError;`.berror.upd]{[berror]
- u:$[`proc in key `.self;$[(99h=type .self.proc) and `uid in key .self.proc;.self.proc`uid;`self];`self];
+ u:$[`proc in key `.self;$[99h=type .self.proc;$[`uid in key .self.proc;.self.proc`uid;`self];`self];`self];
  `topic`payload!enlist[`.berror.receiveError;] enlist `uid xcols update uid:u from berror
  }
 

@@ -7,7 +7,7 @@ d)lib %btick2%/blib/tick/hft.q
  u:$[tname in key .tick.u;.tick.u tname;(::)];
  if[type[u] in 100 104h;data:u data];
  d:(`upd;tname;data);
- if[(`l in key `.tick) and not null .tick.l;.tick.l enlist d];
+ if[`l in key `.tick;if[not null .tick.l;.tick.l enlist d]];
  .tick.i:.tick.i + 1;
  hdls:distinct exec hdl from .tick.con where tname = allData`tname, not null hdl;
  if[0<count hdls;

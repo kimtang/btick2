@@ -54,10 +54,21 @@
       row:.compute.con u2;
       (`worker_disconnected~row`error) and (`worker_disconnected~.cmpt.discErr) and 0=count .compute.thread
       }]
-    .qtx.shouldTrue[`6;"initThread and stop handle empty worker pool safely";{
+    .qtx.shouldTrue[`6;"initThread, registerThread, refresh_nthreads_reduce, and stop ignore hdl=0i safely";{
       .compute.initThread "1+1";
+      .compute.registerThread `id`port!(`fakeW2;0);
+      okReg:`fakeW2 in exec uid from .compute.thread;
+      / overwrite hdl so worker-pool IPC tests never send exit 0 back to .z.w coordinator
+      update hdl:-999999i from `.compute.thread where uid=`fakeW2;
+      .compute.active:1b;
+      .compute.nthreads:0;
+      .bt.action[`.compute.main_loop] ()!();
+      delete from `.bt.tme where null runAt, fnc=`.bt.action, `.compute.main_loop~/:{[a] @[{x 0};a;`]} each arg;
+      okReduced:0=count .compute.thread;
+      / verify stop ignores hdl=0i without exiting self
+      `.compute.thread upsert `uid`hdl`stime`etime!(`selfHdl;0i;.z.P;.z.P);
       .compute.stop[];
-      (not .compute.active) and 0=count .compute.thread
+      okReg and okReduced and (not .compute.active) and 0=count .compute.thread
       }]
     .qtx.nil
     ]

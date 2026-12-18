@@ -161,7 +161,7 @@ d).rlang.Rset0
 
 
 .r.e:{
- if[not .rlang.calc;:0N!"R turned off"];
+ if[not .rlang.calc;:.bt.stdOut0[`warn;`rlang] "R turned off"];
  .r.x:x;
  a:.util.pcmd x;
  r:.r.cmd0[ (k!k:key .r.cmd0) a`a1]a;

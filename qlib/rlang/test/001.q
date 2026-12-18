@@ -26,14 +26,25 @@
     .qtx.nil
     ]
   .qtx.testCase[`rlangLive;"live R runtime evaluation (skips cleanly if R unavailable)"][
-    .qtx.shouldTrue[`0;"basic R eval, dot, at1, and sdot0 work when R is available";{
+    .qtx.shouldTrue[`0;"basic R eval, dot, Rset0, at0/at1/at2, sdot0/sdot1/sdot2, Rframe, get, and calc:0b guard work";{
       if[not .rlang.available;.qtx.skipNow "R runtime unavailable"];
       r1:"r" "1 + 2";
+      .rlang.Rset0[`qtx_rv; 10 20 30];
+      rv:.rlang.get `qtx_rv;
       r2:.rlang.at1["sum"; 1 2 3 4];
+      rAt0:.rlang.at0["Sys.Date";()];
+      rAt2:.rlang.at2["seq";1;3];
       .rlang.sdot0[`qtx_r_tmp;"Sys.Date";()];
+      .rlang.sdot1[`qtx_r_s1;"sum";1 2 3];
+      .rlang.sdot2[`qtx_r_s2;"seq";1;4];
       r3:"r" "exists('qtx_r_tmp')";
-      "r" "rm(qtx_r_tmp)";
-      (3f~first r1) and (10~"j"$first r2) and 1b~"b"$first r3
+      df:.rlang.Rframe "data.frame(a=1:2, b=3:4)";
+      .rlang.calc:0b;
+      .r.e "1 + 1";
+      .rlang.calc:1b;
+      "r" "rm(qtx_rv,qtx_r_tmp,qtx_r_s1,qtx_r_s2)";
+      (3f~first r1) and (10 20 30~"j"$rv) and (10~"j"$first r2) and (1 2 3~"j"$rAt2) and
+      (1b~"b"$first r3) and (98h=type df) and (2=count df) and ((-14h=type first rAt0) or 0h=type rAt0)
       }]
     .qtx.nil
     ]

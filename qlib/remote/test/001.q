@@ -86,6 +86,23 @@
       (42~res) and (1=count .remote.trace.con) and (1=count s) and (1=count s1) and
       (100h=type .remt.f)
       }]
+    .qtx.shouldTrue[`3;".remote.duplicate creates proxy and trace.init/trace/getCon0/getCon1/reduplicate/reset work on `self";{
+      .f.proc:`self;
+      .remt.add2:{[a;b] a+b};
+      .remote.duplicate `.remt.add2;
+      isProxy:104h=type .remt.add2;
+      .remt.add2:{[a;b] a+b};
+      .remote.trace.con:0#.remote.trace.con;
+      .remote.trace.con1:0#.remote.trace.con1;
+      .remote.trace.init `self;
+      .remote.trace.trace[`self;`.remt.add2];
+      r2:.remt.add2[7;8];
+      gc0:.remote.trace.getCon0 `self;
+      gc1:.remote.trace.getCon1 `self;
+      .remote.trace.reduplicate[];
+      .remote.trace.reset `self;
+      isProxy and (15~r2) and (1<=count gc0) and (1<=count gc1) and 100h=type .remt.add2
+      }]
     .qtx.nil
     ]
   .qtx.nil

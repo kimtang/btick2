@@ -411,6 +411,7 @@ d).remote.fdeepDuplicate
 
 .remote.trace.getCon1:{[uids]
  if[max uids~/:(`;::);uids:.f.proc];
+ uids:(),uids;
  r:.remote.query[;".remote.trace.con1"]@'uids;
  `proc xcols raze exec {[x;y] 0!update proc:y from x}'[result;proc] from r
  }
@@ -423,7 +424,7 @@ d).remote.fdeepDuplicate
  {x[`name] set x`body}@'0!.remote.trace.con1;
  }
 
-.remote.trace.reset:{[proc] .remote.async[;".remote.trace.reset0[]"]@'proc;}
+.remote.trace.reset:{[proc] if[0>type proc;proc:enlist proc]; .remote.async[;".remote.trace.reset0[]"]@'proc;}
 
 .remote.trace.rec0:()!()
 .remote.trace.rec0[100h]:{[x] c:count first get x; if[0=c;:()]; .remote.trace.duplicate2 x }
