@@ -1,24 +1,56 @@
-# `plant` — Plant Topology & Schema Parser
+# `plant` — Plant Topology, Schema & Config Loader
 
-`plant` (`qlib/plant/plant.q`) parses declarative `plant/<plant>.json` files into normalized process tables (`.plant.process`), table schemas & routing metadata (`.plant.schema`), data directories (`.plant.dataDir`), and per-process stub files (`.plant.cFile`).
+`qlib/plant` loads, inherits, validates, scaffolds, and parses `plant/<plant>.json` topology definitions into process tables, table schemas, data directories, and per-process override stub files.
 
----
+## Quick Start
 
-## API Reference
+```q
+\l qlib.q
+.import.require `plant
 
-| Function | Signature | Description |
-| --- | --- | --- |
-| `.plant.process` | `[arg]` | Expand `global` template placeholders and return the process topology table (`uid`, `luid`, `env`, `proc`, `lib`, `arg`, `port`, `host`, `dataDir`, `pm2File`, `fileDir`). |
-| `.plant.schema` | `[arg]` | Extract table schemas (`column`, `tipe`, `rattr`, `hattr`, `tick`, `rdb`, `hdb`, `cdb`, `replay`, `upd`, `storage`) keyed on `env,tname`. |
-| `.plant.dataDir` | `[jobj]` | Extract per-environment `dataDir` overrides from `jobj`. |
-| `.plant.cFile` | `[arg]` | Create empty `<fileDir>/<proc>.q` stub files for processes that do not have one yet. |
-| `.plant.summary` | `[]` | Return list of public functions in `.plant`. |
-
----
-
-## Testing
-
-```bat
-q qtx.q -repo btick2 -lib plant test
-q qtx.q -repo btick2 -lib plant coverage
+.plant.list `btick2
+jobj:.plant.load `repo`plant!(`btick2;`tick)
+arg:`repo`plant`root`jobj!(`btick2;`tick;`$.import.repository.con`btick2;jobj)
+.plant.process arg
+.plant.schema arg
+.plant.validate `repo`plant!(`btick2;`tick)
 ```
+
+## Plant JSON Features
+
+### 1. Template Inheritance (`"extends"`)
+A plant JSON may inherit from one or more base templates under `<root>/plant/`:
+```json
+{
+  "extends": "base",
+  "global": { "admin": { "basePort": 34000, "host.s": "localhost" } }
+}
+```
+`"extends"` accepts a single plant name string (`"base"`), a cross-repo reference (`"btick2:base"`), or a JSON array (`["btick2:base", "extra"]`). Parents are deep-merged left-to-right before applying the child's overrides, with circular inheritance detection (`` `.plant.cycle ``).
+
+### 2. Optional External Schemas (`plant/<plant>/schemas/<env>/*.json`)
+Schemas can be defined inline under `<env>.schema.<tname>` (primary) and/or placed in individual files under `<root>/plant/<plant>/schemas/<env>/<table>.json`. External schema files are automatically merged on top of inline schemas when `.plant.load` runs.
+
+### 3. Multi-Instance Processes (`"instance": N`)
+Omitting `"instance"` (or setting `"instance": 1`) keeps the process name as-is (e.g., `rdb`). Setting `"instance": N` (`N > 1`) expands the process into `proc0`..`proc(N-1)` with `%id%` (`0..N-1`) available in template expressions:
+```json
+"hdb": {
+  "lib": "randomSeed,setPort,bus.client",
+  "instance": 3,
+  "arg": { "setPort": { "port.q": "%basePort% + 20 + %id%" } }
+}
+```
+
+## Public API
+
+| Function | Purpose |
+|---|---|
+| `.plant.summary[]` | List public functions |
+| `.plant.list[root]` | List available plant names under `<root>/plant/*.json` |
+| `.plant.load[arg]` | Load plant JSON with `"extends"` inheritance & external `schemas/` merge |
+| `.plant.validate[arg]` | Validate topology (ports, libs, schemas) and return `` `ok`errors`warnings`process`schema `` |
+| `.plant.create[root;plant;opts]` | Scaffold a new `plant/<plant>.json` (extending `base` or standalone) |
+| `.plant.process[arg]` | Build the process topology table (`uid`, `luid`, `env`, `proc`, `lib`, `port`, `host`, `dataDir`, `pm2File`, `fileDir`) |
+| `.plant.schema[arg]` | Build table schemas & default routing (`rattr`, `hattr`, `tick`, `rdb`, `hdb`, `cdb`, `replay`, `storage`) |
+| `.plant.dataDir[jobj]` | Extract per-environment `dataDir` overrides |
+| `.plant.cFile[arg]` | Create empty per-process override `.q` stubs without overwriting existing files |

@@ -1,0 +1,39 @@
+{
+  "extends": "base",
+  "global": {
+    "admin": {
+      "basePort": 36000,
+      "host.s": "localhost"
+    }
+  },
+  "admin": {
+    "process": {
+      "gw": {
+        "lib": "randomSeed,setPort,bus.client,tick.gw,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 6"
+          }
+        }
+      },
+      "hdb": {
+        "lib": "randomSeed,setPort,bus.client,heartbeat.client,berror.client",
+        "instance": 2,
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 20 + %id%"
+          }
+        }
+      }
+    },
+    "schema": {
+      "trade": {
+        "column": "time,sym,price,size",
+        "tipe": "psfj",
+        "rattr": "sg**",
+        "hattr": "Sp**",
+        "storage.s": "partition"
+      }
+    }
+  }
+}

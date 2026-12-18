@@ -1,0 +1,37 @@
+{
+  "global": {
+    "dev": {
+      "basePort": 33000,
+      "host.s": "localhost"
+    }
+  },
+  "dev": {
+    "process": {
+      "bus": {
+        "lib": "randomSeed,setPort,bus.server,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 1"
+          }
+        }
+      },
+      "tick": {
+        "lib": "randomSeed,setPort,bus.client,tick.stream,tick.hft,tick.legacy,heartbeat.server,berror.server",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 2"
+          }
+        }
+      }
+    },
+    "schema": {
+      "trade": {
+        "column": "time,sym,price,size",
+        "tipe": "psfj",
+        "rattr": "sg**",
+        "hattr": "Sp**",
+        "storage.s": "partition"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "tname": "quote",
+  "column": "time,sym,bid,ask,bsize,asize",
+  "tipe": "psffjj",
+  "rattr": "sg****",
+  "hattr": "Sp****",
+  "storage.s": "partition"
+}

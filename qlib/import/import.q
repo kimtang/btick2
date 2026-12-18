@@ -206,13 +206,22 @@ if[()~key `.import.json;.import.json:`default];
 
 .import.getConfig:{
  if[max x~/:(`;::);x:.import.json];
- `name`path!(x;`$.bt.print[":%home%/%cfg%.json"] ((1#`cfg)!1#x),.self)
+ s:$[10h=type x;x;string x];
+ if[(any s in "/\\:") or s like "*.json";
+  p:.self.normPath s;
+  if[(0<count p) and ":"=first p;p:1_p];
+  base:last "/" vs p;
+  nm:`$$[base like "*.json";-5_base;base];
+  :`name`path!(nm;hsym `$p)
+  ];
+ `name`path!(`$s;`$.bt.print[":%home%/%cfg%.json"] ((1#`cfg)!1#`$s),.self)
  }
 
 d).import.getConfig
- Resolve a config name (defaulting to .import.json) to its JSON file path under .self.home
+ Resolve a config name (under .self.home) or direct JSON file path into `name`path
  q) .import.getConfig[]
  q) .import.getConfig `custom
+ q) .import.getConfig "./myproj.json"
 
 .import.readPath:{[x]
  empty:flip`name`path!(`$();`$());

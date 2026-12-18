@@ -130,8 +130,14 @@
       .import.init[];
       `btick2 in key .import.repository.con
       }]
-    .qtx.shouldTrue[`4;"status returns healthy or error symbol";{
-      .import.status[] in `healthy`error
+    .qtx.shouldEq[`4;"status returns healthy or error symbol";1b;{.import.status[] in `healthy`error}]
+    .qtx.shouldTrue[`5;"getConfig and init accept direct JSON file paths outside btick2Home";{
+      lf:.impt.tmp,"/local_cfg.json";
+      (hsym `$lf) 0: enlist .j.j `localVal`dependsOn!(42;enlist[`repository]!enlist enlist[`tmprepo]!enlist enlist[`path]!enlist .impt.repo);
+      gc:.import.getConfig lf;
+      .import.json:`$lf;
+      .import.init[];
+      (`local_cfg~gc`name) and ((hsym `$lf)~gc`path) and (42=.import.config`localVal) and (`tmprepo in key .import.repository.con)
       }]
     .qtx.nil
     ]

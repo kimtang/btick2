@@ -44,6 +44,18 @@
     .qtx.shouldFail[`4;"createLib fails when lib already exists";".repository.lib.exists";{
       .repository.createLib[`myrepo;`alpha]
       }]
+    .qtx.shouldTrue[`5;"initProject creates qlib, blib, plant, local config JSON, and optional btick2Home link";{
+      p:.rept.tmp,"/fullproj";
+      res:.repository.initProject[`fullproj;p;`basePort`register!(37000;1b)];
+      qOk:(hsym `$p,"/qlib/fullproj/fullproj.q")~key hsym `$p,"/qlib/fullproj/fullproj.q";
+      bOk:(hsym `$p,"/blib/fullproj_proc/fullproj_proc.q")~key hsym `$p,"/blib/fullproj_proc/fullproj_proc.q";
+      pOk:(res`plant)~key res`plant;
+      cOk:(res`config)~key res`config;
+      defCfg:.j.k "c"$read1 hsym `$.self.home,"/default.json";
+      rOk:`fullproj in key defCfg[`dependsOn]`config;
+      blocked:@[{.repository.initProject[`fullproj;x;()!()]; 0b};p;{1b}];
+      qOk and bOk and pOk and cOk and rOk and blocked and res`registered
+      }]
     .qtx.nil
     ]
   .qtx.testCase[`saveConfig;"saveConfig writes directly under .self.home with new, replace, deepMerge modes"][

@@ -1,5 +1,5 @@
 / Usage:
-/  q action.q [-json <cfg>] -repo <repo> -plant <plant> -env <env> -proc <proc> [-p <port>]
+/  q action.q [-json <cfg>] -repo <repo> [-root <dir>] -plant <plant> -env <env> -proc <proc> [-p <port>]
 
 .self.mode:`proc;
 \l qlib.q
@@ -10,6 +10,7 @@
  .util.arg
  .util.optArg0[`json;`;`]
  .util.optArg0[`repo;`;`]
+ .util.optArg0[`root;`;`]
  .util.optArg0[`plant;`;`]
  .util.optArg0[`env;`;`]
  .util.optArg0[`proc;`;`]
@@ -21,24 +22,26 @@
 
 missing:k where null each .self.arg k:`repo`plant`env`proc;
 if[0<count missing;
- .self.fail .bt.print["missing required argument(s): %0. Usage: q action.q [-json cfg] -repo r -plant p -env e -proc pr"] enlist ", " sv string missing;
+ .self.fail .bt.print["missing required argument(s): %0. Usage: q action.q [-json cfg] -repo r [-root dir] -plant p -env e -proc pr"] enlist ", " sv string missing;
  ];
 
 if[not null .self.arg`json;.import.json:.self.arg`json];
 .import.init[];
 
-if[not .self.arg[`repo] in key .import.repository.con;
- .self.fail .bt.print["unknown repo '%0' (known: %1)"] (.self.arg`repo;", " sv string key .import.repository.con);
+if[null .self.arg`root;
+ if[not .self.arg[`repo] in key .import.repository.con;
+  .self.fail .bt.print["unknown repo '%0' (known: %1)"] (.self.arg`repo;", " sv string key .import.repository.con);
+  ];
+ .self.arg[`root]:`$.import.repository.con .self.arg`repo;
  ];
 
-.self.arg[`root]:`$.import.repository.con .self.arg`repo;
 .self.arg[`jfile]:`$.bt.print[":%root%/plant/%plant%.json"] .self.arg;
 
 if[not .self.arg[`jfile] ~ key .self.arg`jfile;
  .self.fail .bt.print["missing plant json file: %jfile%"] .self.arg;
  ];
 
-.self.arg[`jobj]:jobj:@[{.j.k "c"$read1 x};.self.arg`jfile;{[e] .self.fail .bt.print["invalid json in %0: %1"] (.self.arg`jfile;e)}];
+.self.arg[`jobj]:jobj:@[.plant.load;.self.arg;{[e] .self.fail .bt.print["failed to load plant %0: %1"] (.self.arg`plant;e)}];
 
 .self.process:.plant.process .self.arg;
 .self.schema:.plant.schema .self.arg;

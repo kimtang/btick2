@@ -1,19 +1,19 @@
 
-.qtx.testSuiter[`plant1;`repo`lib`file!`btick2`plant`001;"test plant topology, schema parsing, dataDir, cFile, and empty JSON guards"]
+.qtx.testSuiter[`plant1;`repo`lib`file!`btick2`plant`001;"test plant topology, extends inheritance, external schemas, multi-instance, validate, list, create, and cFile"]
   .qtx.before[{
     lr:.import.module`plant;
     .plnt.tmp:.self.normPath[.self.userTmp],"/plnt_",string[.z.i],"_",string "j"$.z.P;
     .plnt.jobj:`global`dev!(
-      enlist[`dev]!enlist `host.s`basePort!("localhost";"31000");
+      enlist[`dev]!enlist `host.s`basePort!("localhost";31000);
       `process`schema!(
         `tick`rdb!(
-          `lib`arg!("setPort,tick";enlist[`setPort]!enlist enlist[`port.j]!enlist 31001f);
-          `lib`arg!("setPort";enlist[`setPort]!enlist enlist[`port.j]!enlist 31002f)
+          `lib`arg!("setPort,tick";enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 1");
+          `lib`arg!("setPort";enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 2")
           );
         enlist[`trade]!enlist `column`tipe`storage.s!("time,sym,price,size";"psfj";"partition")
         )
       );
-    .plnt.arg:`repo`plant`root`jobj!(`btick2;`demo;`$ .plnt.tmp;.plnt.jobj);
+    .plnt.arg:`repo`plant`root`jobj!(`btick2;`demo;`$.plnt.tmp;.plnt.jobj);
     .bt.md[`loadResult] lr
     }]
   .qtx.after[{
@@ -22,7 +22,7 @@
     }]
   .qtx.testCase[`plantCore;"process, schema, dataDir, cFile, and empty JSON safety"][
     .qtx.shouldTrue[`0;"file loaded successfully";{[loadResult] null loadResult`error}]
-    .qtx.shouldTrue[`1;"summary lists public functions";{all `process`schema`dataDir`cFile in .plant.summary[]}]
+    .qtx.shouldTrue[`1;"summary lists all public functions";{all `load`list`validate`create`process`schema`dataDir`cFile in .plant.summary[]}]
     .qtx.shouldTrue[`2;"process parses envs, procs, libs, ports, hosts, paths";{
       p:.plant.process .plnt.arg;
       (2=count p) and (all `tick`rdb in p`proc) and
@@ -45,6 +45,80 @@
     .qtx.shouldTrue[`5;"empty jobj without global or schema handled safely";{
       eArg:`repo`plant`root`jobj!(`btick2;`empty;`$.plnt.tmp;()!());
       (0=count .plant.process eArg) and (0=count .plant.schema eArg) and (0=count .plant.dataDir ()!())
+      }]
+    .qtx.nil
+    ]
+  .qtx.testCase[`plantExtendsAndMulti;"extends inheritance, cycle check, external schemas, and multi-instance"][
+    .qtx.shouldTrue[`0;"load resolves extends, overrides basePort, merges external schemas, and expands multi-instance with %id%";{
+      r:`$.plnt.tmp;
+      baseJ:`global`admin!(
+        enlist[`admin]!enlist `basePort`host.s!(30000;"localhost");
+        `process`schema!(
+          `bus`tick!(
+            `lib`arg!("randomSeed,setPort,bus.server";enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 1");
+            `lib`arg!("randomSeed,setPort,bus.client,tick.stream";enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 2")
+            );
+          enlist[`heartbeat]!enlist `column`tipe!("time,sym,pid";"psi")
+          )
+        );
+      childJ:`extends`global`admin!(
+        "base";
+        enlist[`admin]!enlist enlist[`basePort]!enlist 34000;
+        enlist[`process]!enlist enlist[`hdb]!enlist `lib`instance`arg!("randomSeed,setPort,bus.client";3;enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 20 + %id%")
+        );
+      (hsym `$.plnt.tmp,"/plant/base.json") 1: "x"$.j.j baseJ;
+      (hsym `$.plnt.tmp,"/plant/child.json") 1: "x"$.j.j childJ;
+      / external schema file under plant/child/schemas/admin/quote.json
+      extSch:`tname`column`tipe!("quote";"time,sym,bid,ask";"psff");
+      (hsym `$.plnt.tmp,"/plant/child/schemas/admin/quote.json") 1: "x"$.j.j extSch;
+      jobj:.plant.load `root`plant!(r;`child);
+      p:.plant.process `repo`plant`root`jobj!(`btick2;`child;r;jobj);
+      s:0!.plant.schema `repo`plant`root`jobj!(`btick2;`child;r;jobj);
+      hdbPorts:asc exec port from p where proc like "hdb*";
+      (5=count p) and (all `bus`tick`hdb0`hdb1`hdb2 in p`proc) and
+      (34001j~first exec port from p where proc=`bus) and
+      (34020 34021 34022j~hdbPorts) and
+      (all `heartbeat`quote in s`tname) and
+      (`base`child~.plant.list r)
+      }]
+    .qtx.shouldFail[`1;"load detects circular extends";"*plant.cycle*";{
+      r:`$.plnt.tmp;
+      (hsym `$.plnt.tmp,"/plant/cycA.json") 1: "x"$.j.j enlist[`extends]!enlist "cycB";
+      (hsym `$.plnt.tmp,"/plant/cycB.json") 1: "x"$.j.j enlist[`extends]!enlist "cycA";
+      .plant.load `root`plant!(r;`cycA)
+      }]
+    .qtx.shouldTrue[`2;"load supports cross-repo extends syntax (btick2:base)";{
+      r:`$.plnt.tmp;
+      xJ:`extends`global!("btick2:base";enlist[`admin]!enlist enlist[`basePort]!enlist 38000);
+      (hsym `$.plnt.tmp,"/plant/xchild.json") 1: "x"$.j.j xJ;
+      jobj:.plant.load `root`plant!(r;`xchild);
+      p:.plant.process `repo`plant`root`jobj!(`btick2;`xchild;r;jobj);
+      (5=count p) and (38001j~first exec port from p where proc=`bus)
+      }]
+    .qtx.nil
+    ]
+  .qtx.testCase[`plantValidateCreate;"validate catches collisions/unknown libs/schema errors and create scaffolds plants"][
+    .qtx.shouldTrue[`0;"validate passes on valid plant and detects port collisions, unknown libs, and schema mismatch";{
+      okRes:.plant.validate .plnt.arg;
+      badJ:`global`dev!(
+        enlist[`dev]!enlist `host.s`basePort!("localhost";33000);
+        `process`schema!(
+          `p1`p2!(
+            `lib`arg!("setPort,nonexistent_lib_xyz";enlist[`setPort]!enlist enlist[`port.j]!enlist 33001);
+            `lib`arg!("setPort";enlist[`setPort]!enlist enlist[`port.j]!enlist 33001)
+            );
+          enlist[`badtbl]!enlist `column`tipe!("time,sym,px";"ps")
+          )
+        );
+      badRes:.plant.validate `repo`plant`root`jobj!(`btick2;`bad;`$.plnt.tmp;badJ);
+      (okRes`ok) and (not badRes`ok) and (3<=count badRes`errors)
+      }]
+    .qtx.shouldTrue[`1;"create scaffolds standalone plant, enforces overwrite guard, and creates cFile stubs";{
+      r:`$.plnt.tmp;
+      f:.plant.create[r;`fresh;`extends`envs`cFile!(`;enlist[`dev]!enlist 36000;1b)];
+      v:.plant.validate `repo`plant`root!(`btick2;`fresh;r);
+      blocked:@[{.plant.create[x;`fresh;()!()]; 0b};r;{1b}];
+      (f~key f) and (v`ok) and blocked and (`fresh in .plant.list r)
       }]
     .qtx.nil
     ]

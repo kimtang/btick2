@@ -11,6 +11,7 @@
 | `.repository.summary` | `[]` | Return `.import.allConfig`. |
 | `.repository.showAllRepository` | `[]` | List all repositories declared across loaded configs (`from0`, `name`, `path`). |
 | `.repository.createRepository` | `[name;path]` | Scaffold a new repository from `template/repository`. |
+| `.repository.initProject` | `[name;path;opts]` | Scaffold a complete self-contained project repo (`qlib/<name>`, `blib/<name>_proc`, `plant/<name>.json`, local `<name>.json` config, `.gitignore`, `README.md`, with optional `register:1b` into `btick2Home/default.json`). |
 | `.repository.createLib` | `[repo;libName]` | Scaffold a new `qlib/<libName>/` module (`<name>.q`, `<name>.md`, `.dignore`, `test/001.q`) in a registered repo symbol or direct filesystem path. |
 | `.repository.createBlib` | `[repo;libName]` | Scaffold a new `blib/<libName>/` `.action.init` behaviour plugin in a registered repo symbol or direct filesystem path. |
 | `.repository.createCpp` | `[name;path]` | Scaffold a C++ extension repository from `template/cpp`. |

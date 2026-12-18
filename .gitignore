@@ -9,7 +9,9 @@ data/
 data1/
 tdata/
 tmp/
-pm2/
+/pm2/
+data/**/pm2/
+!qlib/pm2/
 db[0-9]*/
 qtx_tmp*/
 pics/

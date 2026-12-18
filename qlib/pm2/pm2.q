@@ -5,7 +5,7 @@ d)lib %btick2%/qlib/pm2/pm2.q
 
 .import.require`pm3;
 
-.pm2.summary:{ `addSchemaToFile`addSchemaToProc`removeSchemaFromFile`startcmd`killcmd`addAlive }
+.pm2.summary:{ `addSchemaToFile`addSchemaToProc`removeSchemaFromFile`startcmd`killcmd`addAlive`resolveTarget`qconTarget }
 
 d).pm2.summary
  Return the list of public functions provided by pm2
@@ -83,8 +83,68 @@ d).pm2.addAlive
  q) .pm2.addAlive process
 
 .pm2.spawnProc:{[p]
- .pm3.start[p`uid;"action.q";enlist[`p]!enlist p`port;`json`repo`plant`env`proc!(p`json;p`repo;p`plant;p`env;p`proc)]
+ sysArg:$[null p`port;()!();enlist[`p]!enlist p`port];
+ jArg:$[`jsonArg in key p;p`jsonArg;p`json];
+ a:`json`repo`plant`env`proc!(jArg;p`repo;p`plant;p`env;p`proc);
+ if[`root in key p;if[not null p`root;a[`root]:p`root]];
+ .pm3.start[p`uid;"action.q";sysArg;a]
  }
+
+.pm2.resolveTarget:{[process;env0;target]
+ p:$[not null env0;select from process where env=env0;process];
+ if[0=count p;
+  .bt.stdOut0[`error;`pm2] .bt.print["no processes available for env '%0'"] enlist env0;
+  '`.pm2.target.notfound
+  ];
+ if[null target;
+  if[1=count p;:first p];
+  .bt.stdOut0[`error;`pm2] .bt.print["target required (available: %0)"] enlist ", " sv string p`luid;
+  '`.pm2.target.ambiguous
+  ];
+ m:select from p where uid=target;
+ if[0=count m;m:select from p where luid=target];
+ if[0=count m;m:select from p where proc=target];
+ if[0=count m;
+  .bt.stdOut0[`error;`pm2] .bt.print["no process matching '%0' (available: %1)"] (target;", " sv string p`luid);
+  '`.pm2.target.notfound
+  ];
+ if[1<count m;
+  .bt.stdOut0[`error;`pm2] .bt.print["ambiguous target '%0' matched: %1 (pass -env or luid/uid)"] (target;", " sv string m`luid);
+  '`.pm2.target.ambiguous
+  ];
+ first m
+ }
+
+d).pm2.resolveTarget
+ Resolve a single plant process row by exact uid, luid (env.proc), or unique proc name
+ q) .pm2.resolveTarget[process;`;`dev.bus]
+
+.pm2.qconTarget:{[row]
+ port:row`port;
+ if[null port;
+  if[(`pm2File in key row) and row[`pm2File]~key row`pm2File;
+   pf:@[get;row`pm2File;()!()];
+   if[(99h=type pf) and `port in key pf;port:pf`port];
+   ];
+  ];
+ if[null port;
+  .bt.stdOut0[`error;`pm2] .bt.print["no port configured for process '%uid%'"] row;
+  '`.pm2.port.missing
+  ];
+ host:$[null row`host;`localhost;row`host];
+ a:$[(`arg in key row) and 99h=type row`arg;row`arg;()!()];
+ u:$[`user in key a;a`user;`user in key row;row`user;`];
+ pw:$[`passwd in key a;a`passwd;`passwd in key row;row`passwd;""];
+ uStr:$[10h=type u;u;null u;"";string u];
+ pwStr:$[10h=type pw;pw;null pw;"";string pw];
+ base:.bt.print["%0:%1"] (host;port);
+ if[(0<count uStr) or 0<count pwStr;:.bt.print["%0:%1:%2"] (base;uStr;pwStr)];
+ base
+ }
+
+d).pm2.qconTarget
+ Format a resolved process row into a qcon target string (host:port or host:port:user:passwd)
+ q) .pm2.qconTarget first process
 
 .pm2.printStatus:{[process;extra]
  if[0=count process;:-1 "No matching processes."];
@@ -92,11 +152,13 @@ d).pm2.addAlive
   .bt.print["\njson=%json% | repo=%repo% | plant=%plant%\n"] process 0;
   .bt.print["\njson=%json% | repo=%repo% | plant=%plant% | ind=%ind%\n"] extra,process 0];
  1 hdr;
- 1 .Q.s select env,proc,pid:zi,cmd:.bt.print["q pm2.q -json %json% -repo %repo% -plant %plant% -env %env% info %proc%"]@'process,port,luptime:"z"$time from process where (host=.z.h) or host=`localhost;
+ 1 .Q.s select luid,env,proc,pid:zi,port,luptime:"z"$time from process where (host=.z.h) or host=`localhost;
  }
 
 .bt.add[`;`.pm2.action]{[allData]
  process:.plant.process allData;
+ if[`root in key allData;process:update root:allData`root from process];
+ if[`json in key allData;if[not null allData`json;process:update jsonArg:allData`json from process]];
  process:update cmd:.pm2.startcmd process from process;
  .bt.md[`process] process
  }
@@ -132,6 +194,12 @@ d).pm2.addAlive
  .pm2.printStatus[process;.bt.md[`ind] ind];
  }
 
+.bt.addIff[`.pm2.start.done]{[ind;process] (all process`alive) or ind>=10}
+.bt.add[`.pm2.start`.pm2.start.check;`.pm2.start.done]{[process;ind]
+ if[0=ind;.pm2.printStatus[process;()!()]];
+ .bt.md[`process] process
+ }
+
 .bt.addIff[`.pm2.stop]{[cmd] cmd = `stop}
 .bt.add[`.pm2.action;`.pm2.stop]{[allData;process;proc0]
  process:.pm2.addAlive process;
@@ -154,6 +222,15 @@ d).pm2.addAlive
  .bt.md[`cmd]`start
  }
 
+.bt.addIff[`.pm2.qcon]{[cmd] cmd = `qcon}
+.bt.add[`.pm2.action;`.pm2.qcon]{[allData;process;proc0]
+ target:$[(`uid in key allData) and not null allData`uid;allData`uid;$[proc0=`all;`;proc0]];
+ row:.pm2.resolveTarget[process;allData`env;target];
+ qtarget:.pm2.qconTarget row;
+ -1 "PM2_QCON=",qtarget;
+ `row`target!(row;qtarget)
+ }
+
 .bt.addIff[`.pm2.sbl]{[cmd] cmd = `sbl}
 .bt.add[`.pm2.action;`.pm2.sbl]{}
 
@@ -172,11 +249,17 @@ d).pm2.addAlive
  }
 
 .bt.add[`.import.init;`.pm2.init]{
- default:`repo`plant!``;
+ default:`repo`plant!(`btick2;`);
  if[99h=type .import.config;
   if[`pm2 in key .import.config;
    .pm2.config:.import.config`pm2;
-   if[(99h=type .pm2.config) and `default in key .pm2.config;default:default,.pm2.config`default];
+   if[(99h=type .pm2.config) and `default in key .pm2.config;
+    d:default,.pm2.config`default;
+    $[d[`repo] in key .import.repository.con;
+     default:d;
+     .bt.stdOut0[`warn;`pm2] .bt.print["ignoring unknown default pm2 repo '%0' in config; falling back to 'btick2'"] enlist d`repo
+     ];
+    ];
    ];
   ];
  .pm2.parseArg1:
@@ -185,6 +268,8 @@ d).pm2.addAlive
   .util.optArg0[`repo;`;default`repo]
   .util.optArg0[`plant;`;default`plant]
   .util.optArg0[`env;`;`]
+  .util.optArg0[`uid;`;`]
+  .util.optArg0[`debug;"B";0b]
   .util.posArg0[`cmd;`;`info]
   .util.posArg0[`proc;`;`all]@;
  }
