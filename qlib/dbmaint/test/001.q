@@ -169,5 +169,51 @@
     .qtx.after[{[arg] .dbmaint.rm arg`dir; if[`dir in key arg`storage;.dbmaint.rm arg[`storage]`dir]}]
     .qtx.nil
     ]
+  .qtx.testCase[`dbmaint6;"generic partition helpers (.dbmaint.part.*) for date, month, year, and int"][
+    .qtx.shouldTrue[`0;"valid, cast, dirName, today, and error guards work for date/month/year/int";{
+      okValid:(all .dbmaint.part.valid each `date`month`year`int) and not .dbmaint.part.valid `week;
+      okCast:(2026.12.19~.dbmaint.part.cast[`date;2026.12.19]) and
+             (2026.12m~.dbmaint.part.cast[`month;2026.12m]) and
+             (2026.12m~.dbmaint.part.cast[`month;2026.12.19]) and
+             (2026j~.dbmaint.part.cast[`year;2026i]) and
+             (2026j~.dbmaint.part.cast[`year;2026.12.19]) and
+             (2026j~.dbmaint.part.cast[`year;2026.12m]) and
+             (42j~.dbmaint.part.cast[`int;42i]);
+      okDir:(`2026.12.19~.dbmaint.part.dirName[`date;2026.12.19]) and
+            (`2026.12~.dbmaint.part.dirName[`month;2026.12m]) and
+            (`2026~.dbmaint.part.dirName[`year;2026]) and
+            (`42~.dbmaint.part.dirName[`int;42]);
+      okToday:(.z.D~.dbmaint.part.today `date) and (("m"$.z.D)~.dbmaint.part.today `month) and
+              (("j"$`year$.z.D)~.dbmaint.part.today `year) and null .dbmaint.part.today `int;
+      badT:@[{.dbmaint.part.cast[`bogus;1]};::;{`$x}];
+      badY:@[{.dbmaint.part.cast[`year;99]};::;{`$x}];
+      badD:@[{.dbmaint.part.cast[`date;0nd]};::;{`$x}];
+      okValid and okCast and okDir and okToday and
+      (`.dbmaint.part.invalid_type=badT) and (`.dbmaint.part.invalid_value=badY) and (`.dbmaint.part.invalid_value=badD)
+      }]
+    .qtx.shouldTrue[`1;"part.write (replace + append) and part.read work for month and year HDBs";{[tmpRoot]
+      tipeT:2!([]tname:3#`trade;column:`time`sym`px;tipe:"psf");
+      hattrT:2!([]tname:3#`trade;column:`time`sym`px;hattr:"Sp*");
+      / month HDB: write 2026.12 via date coercion, then append second day
+      mhdb:tmpRoot,"/mhdb";
+      t1:([]time:2026.12.01D09:30:00.0 2026.12.01D09:31:00.0;sym:`GOOG`AAPL;px:200.0 100.0);
+      t2:([]time:enlist 2026.12.02D10:00:00.0;sym:enlist `MSFT;px:enlist 300.0);
+      mArg:`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir!(mhdb;`month;2026.12.01;`trade;`time`sym`px;tipeT;hattrT;`msym;17 1 0;`replace;tmpRoot,"/marc");
+      c1:.dbmaint.part.write[mArg;t1];
+      c2:.dbmaint.part.write[mArg,`part`mode!(2026.12.02;`append);t2];
+      mPath:.dbmaint.part.path[mhdb;`month;2026.12m;`trade];
+      mRead:.dbmaint.part.read[mhdb;`month;2026.12m;`trade;`time`sym`px;get .Q.dd[hsym `$mhdb;`msym]];
+      / year HDB: write 2026 via date coercion, verify directory name `2026`
+      yhdb:tmpRoot,"/yhdb";
+      yArg:`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode!(yhdb;`year;2026.12.19;`trade;`time`sym`px;tipeT;hattrT;`ysym;17 1 0;`replace);
+      cy:.dbmaint.part.write[yArg;t1];
+      yPath:.dbmaint.part.path[yhdb;`year;2026;`trade];
+      yRead:.dbmaint.part.read[yhdb;`year;2026;`trade;`time`sym`px;get .Q.dd[hsym `$yhdb;`ysym]];
+      delete msym, ysym from `.;
+      (2=c1) and (3=c2) and (`2026.12 in key hsym `$mhdb) and (not ()~key mPath) and (`AAPL`GOOG`MSFT~mRead`sym) and
+      (2=cy) and (`2026 in key hsym `$yhdb) and (not ()~key yPath) and (`AAPL`GOOG~yRead`sym)
+      }]
+    .qtx.nil
+    ]
   .qtx.nil
   ;

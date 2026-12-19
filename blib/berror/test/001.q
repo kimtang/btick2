@@ -34,14 +34,17 @@
       .bt.action[`.berror.checkError] ()!();
       cnt2:count .bert.got;
       (seqAfterQuiet>=0) and (1=cnt1) and (1=cnt2) and (`berror~.bert.got[0;0]) and
-      (`berror_test_boom in (.bert.got[0;1])`error) and (99h=type .berror.summary[])
+      (`berror_test_boom in (.bert.got[0;1])`error) and
+      (`time`uid`action`mode`stime`etime`seq`eseq`result`arg`error~cols .bert.got[0;1]) and
+      (99h=type .berror.summary[])
       }]
     .qtx.shouldTrue[`2;"client bcheckError packages new errors for bus.sendTweet";{
       .import.module`berror.client;
       .berror.seq:max 0,exec seq from .bt.history where not null seq;
       .bt.action[`.bert.boom] ()!();
       r:.bt.action[`.berror.bcheckError] ()!();
-      (`.berror.receiveError~r`topic) and (0<count r`payload) and (`err_proc1~first r[`payload]`uid)
+      (`.berror.receiveError~r`topic) and (0<count r`payload) and (`err_proc1~first r[`payload]`uid) and
+      (`time`uid`action`mode`stime`etime`seq`eseq`result`arg`error~cols r`payload)
       }]
     .qtx.nil
     ]

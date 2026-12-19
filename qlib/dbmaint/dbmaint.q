@@ -129,7 +129,7 @@ d).dbmaint.cp
  }
 
 .dbmaint.partition0:{[arg;storage;data2]
- storage[`path]:.Q.dd[arg`dir;(data2 storage`partitionCol),arg`tblName];
+ storage[`path]:.Q.dd[arg`dir;(.dbmaint.part.fmtDir data2 storage`partitionCol),arg`tblName];
  if[`replace=storage`mode;.dbmaint.rm storage`path];
  k:key data3:(storage`partitionCol)_data2;
  k1:(storage[`partAttrCol`sortCol] except `) inter k;
@@ -225,7 +225,7 @@ d).dbmaint.cp
 
 .dbmaint.par0:{[arg;storage;data2]
  if[not ":"=first string storage`dir; storage[`dir]:hsym storage`dir];
- storage[`path]:.Q.dd[storage`dir;(data2 storage`partitionCol),arg`tblName];
+ storage[`path]:.Q.dd[storage`dir;(.dbmaint.part.fmtDir data2 storage`partitionCol),arg`tblName];
  if[`replace=storage`mode;.dbmaint.rm storage`path];
  k:key data3:(storage`partitionCol)_data2;
  k1:(storage[`partAttrCol`sortCol] except `) inter k;
@@ -282,7 +282,7 @@ d).dbmaint.sortOnly
  }
 
 .dbmaint.sort.partition0:{[arg;storage;data2]
- storage[`path]:.Q.dd[arg`dir;(data2 storage`partitionCol),arg`tblName];
+ storage[`path]:.Q.dd[arg`dir;(.dbmaint.part.fmtDir data2 storage`partitionCol),arg`tblName];
  k:exec c from meta storage`path;
  k1:(storage[`partAttrCol`sortCol] except `) inter k;
  ind:exec ind from k1 xasc update ind:i from flip k1!{[arg;storage;k2] @[get;.Q.dd[storage`path;k2];()]}[arg;storage]@'k1;
@@ -334,10 +334,143 @@ d).dbmaint.sortOnly
 
 .dbmaint.sort.par0:{[arg;storage;data2]
  if[not ":"=first string storage`dir; storage[`dir]:hsym storage`dir];
- storage[`path]:.Q.dd[storage`dir;(data2 storage`partitionCol),arg`tblName];
+ storage[`path]:.Q.dd[storage`dir;(.dbmaint.part.fmtDir data2 storage`partitionCol),arg`tblName];
  k:exec c from meta storage`path;
  k1:(storage[`partAttrCol`sortCol] except `) inter k;
  ind:exec ind from k1 xasc update ind:i from flip k1!{[arg;storage;k2] @[get;.Q.dd[storage`path;k2];()]}[arg;storage]@'k1;
  (p,arg`gz) set `p#(@[get;p:.Q.dd[storage`path;storage`partAttrCol];()]) ind;
  {[arg;storage;ind;k0] (p,arg`gz) set (@[get;p:.Q.dd[storage`path;k0];()]) ind }[arg;storage;ind]@'k except storage`partAttrCol
  }
+
+.dbmaint.part.types:`date`month`year`int
+
+.dbmaint.part.fmtDir:{[v] $[-13h=type v;`$7#string v;v] }
+
+.dbmaint.part.valid:{[ptype] (-11h=type ptype) and ptype in .dbmaint.part.types }
+
+d).dbmaint.part.valid
+ Check whether ptype is a supported kdb+ HDB partition domain (`date, `month, `year, or `int)
+ q) .dbmaint.part.valid `month
+
+.dbmaint.part.cast:{[ptype;val]
+ if[not .dbmaint.part.valid ptype;'`.dbmaint.part.invalid_type];
+ t:type val;
+ if[ptype=`date;
+  if[(not -14h=t) or null val;'`.dbmaint.part.invalid_value];
+  :val
+  ];
+ if[ptype=`month;
+  r:$[-13h=t;val;-14h=t;"m"$val;'`.dbmaint.part.invalid_value];
+  if[null r;'`.dbmaint.part.invalid_value];
+  :r
+  ];
+ if[ptype=`year;
+  r:$[t in -7 -6 -5h;"j"$val;-14h=t;"j"$`year$val;-13h=t;"j"$`year$"d"$val;'`.dbmaint.part.invalid_value];
+  if[(null r) or (r<1000j) or r>9999j;'`.dbmaint.part.invalid_value];
+  :r
+  ];
+ if[not t in -7 -6 -5h;'`.dbmaint.part.invalid_value];
+ r:"j"$val;
+ if[null r;'`.dbmaint.part.invalid_value];
+ r
+ }
+
+d).dbmaint.part.cast
+ Coerce and validate val into the native kdb+ partition scalar type for ptype (`date/-14h, `month/-13h, `year/-7h, `int/-7h)
+ q) .dbmaint.part.cast[`month;2026.12.19]
+
+.dbmaint.part.dirName:{[ptype;val]
+ v:.dbmaint.part.cast[ptype;val];
+ $[ptype=`month;`$7#string v;`$string v]
+ }
+
+d).dbmaint.part.dirName
+ Format a partition value into its exact on-disk kdb+ HDB directory name (`2026.12.19, `2026.12, `2026, `42)
+ q) .dbmaint.part.dirName[`month;2026.12m]
+
+.dbmaint.part.today:{[ptype]
+ if[not .dbmaint.part.valid ptype;'`.dbmaint.part.invalid_type];
+ $[ptype=`date;.z.D;ptype=`month;"m"$.z.D;ptype=`year;"j"$`year$.z.D;0nj]
+ }
+
+d).dbmaint.part.today
+ Return the current calendar partition value for ptype (or 0nj for `int)
+ q) .dbmaint.part.today `month
+
+.dbmaint.part.path:{[hdbDir;ptype;val;tname]
+ .Q.dd[.dbmaint.carg hdbDir;(.dbmaint.part.dirName[ptype;val];tname)]
+ }
+
+d).dbmaint.part.path
+ Build the on-disk hsym path :<hdbDir>/<dirName>/<tname> for a generic partition domain
+ q) .dbmaint.part.path[":data/hdb";`month;2026.12m;`trade]
+
+.dbmaint.part.readCol:{[symVec;p]
+ v:get p;
+ $[(20h<=type v) and type[v]<77h;symVec `long$v;
+   (0h=type v) and 0<count v;{$[(20h<=type x) and type[x]<77h;y `long$x;x til count x]}[;symVec] each v;
+   v til count v]
+ }
+
+.dbmaint.part.read:{[hdbDir;ptype;val;tname;cs;symVec]
+ pdir:.dbmaint.part.path[hdbDir;ptype;val;tname];
+ flip cs!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[symVec;pdir] each cs
+ }
+
+d).dbmaint.part.read
+ Read an on-disk HDB partition into memory (un-enumerating s/S columns and copying out of mmap for safe Windows rewrites)
+ q) .dbmaint.part.read[":data/hdb";`month;2026.12m;`trade;`time`sym`price;`AAPL`GOOG]
+
+.dbmaint.part.write:{[arg;tbl]
+ hdbDir:.dbmaint.carg arg`hdbDir;
+ ptype:$[`ptype in key arg;arg`ptype;`date];
+ pdirSym:.dbmaint.part.dirName[ptype;arg`part];
+ tn:arg`tname;
+ cs:arg`cols;
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ gz:$[`gz in key arg;arg`gz;17 1 0];
+ mode:$[`mode in key arg;arg`mode;`replace];
+ pdir:.Q.dd[hdbDir;(pdirSym;tn)];
+ symPath:.Q.dd[hdbDir;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ if[(mode=`append) and not ()~key pdir;
+  existing:.dbmaint.part.read[hdbDir;ptype;arg`part;tn;cs;symVec];
+  tbl:existing,tbl;
+  ];
+ symFile set symVec;
+ s:select tname:tn,column:cs from ([]i:til count cs);
+ s:s lj arg`tipe;
+ s:s lj arg`hattr;
+ pCols:exec column from s where hattr="p";
+ sCols:exec column from s where hattr="S";
+ iorder:$[0=count tbl;til 0;
+   1=count pCols;[a:tbl first pCols; b:$[1=count sCols;tbl first sCols;a]; exec ind from `a`b xasc update ind:i from ([]a;b)];
+   1=count sCols;iasc tbl first sCols;
+   til count tbl];
+ {[hdbDir;pdirSym;tn;tbl;iorder;symFile;gz;o]
+  dest:.Q.dd[hdbDir;(pdirSym;tn;o`column)];
+  d:(tbl o`column) iorder;
+  if[o[`tipe]="s";
+   if[(20h<=type d) and type[d]<77h;d:value d];
+   d:symFile?d;
+   ];
+  if[o[`tipe]="S";
+   d:{[sf;x] sf?$[(20h<=type x) and type[x]<77h;value x;x]}[symFile]@'d;
+   ];
+  if[(o[`hattr] in "pg") and 0<count d;d:(`$o`hattr)#d];
+  (dest,gz) set d;
+  }[hdbDir;pdirSym;tn;tbl;iorder;symFile;gz]@'s;
+ .Q.dd[hdbDir;(pdirSym;tn;`.d)] set cs;
+ symPath set get symFile;
+ if[`archiveDir in key arg;
+  if[0<count arg`archiveDir;
+   (.Q.dd[.dbmaint.carg arg`archiveDir;(pdirSym;symFile)]) set get symFile;
+   ];
+  ];
+ if[$[`runChk in key arg;arg`runChk;1b];@[{.Q.chk x};hdbDir;{()}]];
+ count tbl
+ }
+
+d).dbmaint.part.write
+ Write (replace or append) a generic HDB partition (`date/`month/`year/`int) with enumeration, hattr sorting, compression, optional archive, and .Q.chk
+ q) .dbmaint.part.write[arg;tbl]

@@ -1,6 +1,6 @@
 # `heartbeat` (blib) — Process Heartbeat & Memory Telemetry Plugin
 
-`heartbeat` (`blib/heartbeat/heartbeat.q`, `server.q`, `client.q`) periodically emits process telemetry (`date`, `time`, `sym`, `pid`, plus `.Q.w[]` memory metrics) over the `bus` plugin to a central `heartbeat.server` receiver (`upd[\`heartbeat]`).
+`heartbeat` (`blib/heartbeat/heartbeat.q`, `server.q`, `client.q`) periodically emits process telemetry (`time`, `sym`, `pid`, plus `.Q.w[]` memory metrics) over the `bus` plugin to a central `heartbeat.server` receiver (`upd[\`heartbeat]`).
 
 ---
 

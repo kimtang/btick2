@@ -39,8 +39,8 @@
           }
         }
       },
-      "cdb": {
-        "lib": "randomSeed,setPort,bus.client,tick.cdb,heartbeat.client,berror.client",
+      "hdb": {
+        "lib": "randomSeed,setPort,bus.client,tick.hdb,heartbeat.client,berror.client",
         "arg": {
           "setPort": {
             "port.q": "%basePort% + 5"

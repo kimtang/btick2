@@ -35,7 +35,7 @@ Schemas can be defined inline under `<env>.schema.<tname>` (primary) and/or plac
 Omitting `"instance"` (or setting `"instance": 1`) keeps the process name as-is (e.g., `rdb`). Setting `"instance": N` (`N > 1`) expands the process into `proc0`..`proc(N-1)` with `%id%` (`0..N-1`) available in template expressions:
 ```json
 "hdb": {
-  "lib": "randomSeed,setPort,bus.client",
+  "lib": "randomSeed,setPort,bus.client,tick.hdb",
   "instance": 3,
   "arg": { "setPort": { "port.q": "%basePort% + 20 + %id%" } }
 }
@@ -50,7 +50,8 @@ Omitting `"instance"` (or setting `"instance": 1`) keeps the process name as-is 
 | `.plant.load[arg]` | Load plant JSON with `"extends"` inheritance & external `schemas/` merge |
 | `.plant.validate[arg]` | Validate topology (ports, libs, schemas) and return `` `ok`errors`warnings`process`schema `` |
 | `.plant.create[root;plant;opts]` | Scaffold a new `plant/<plant>.json` (extending `base` or standalone) |
-| `.plant.process[arg]` | Build the process topology table (`uid`, `luid`, `env`, `proc`, `lib`, `port`, `host`, `dataDir`, `pm2File`, `fileDir`) |
-| `.plant.schema[arg]` | Build table schemas & default routing (`rattr`, `hattr`, `tick`, `rdb`, `hdb`, `cdb`, `replay`, `storage`) |
+| `.plant.process[arg]` | Build the process topology table (`uid`, `luid`, `env`, `proc`, `lib`, `port`, `host`, `partition`, `dataDir`, `pm2File`, `fileDir`) |
+| `.plant.schema[arg]` | Build table schemas & default routing (`rattr`, `hattr`, `tick`, `rdb`, `hdb`, `replay`, `storage`) |
 | `.plant.dataDir[jobj]` | Extract per-environment `dataDir` overrides |
-| `.plant.cFile[arg]` | Create empty per-process override `.q` stubs without overwriting existing files |
+| `.plant.cFile[arg]` | Create empty per-process override `.q` files without overwriting existing files |
+| `.plant.getProcs[arg]` | Load a plant by `` `repo`plant `` and return a connection-ready table (`uid`, `host`, `port`, `user`, `passwd`) for `.hopen.add` / `.remote.add` |

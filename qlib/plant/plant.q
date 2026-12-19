@@ -5,7 +5,7 @@ d)lib %btick2%/qlib/plant/plant.q
  Plant topology loader and parser for plant.json definitions: supports template inheritance ("extends"), optional external schema files, multi-instance process expansion ("instance": N with %id%), process/schema tables, validation, listing, and scaffolding.
  q) .import.require `plant
 
-.plant.summary:{ `load`list`validate`create`process`schema`dataDir`cFile }
+.plant.summary:{ `load`list`validate`create`process`schema`dataDir`cFile`getProcs }
 
 d).plant.summary
  Return the list of public functions provided by plant
@@ -169,7 +169,7 @@ d).plant.dataDir
 .plant.process:{[arg0]
  pe:.plant.parseEnvs jobj:arg0`jobj;
  global:pe`global; env0:pe`env0;
- empty:flip`uid`json`repo`plant`env`proc`lib`luid`arg`port`host`dataDir`pm2File`fileDir!(`$();`$();`$();`$();`$();`$();();`$();();0#0j;`$();`$();`$();`$());
+ empty:flip`uid`json`repo`plant`env`proc`lib`luid`arg`port`host`partition`dataDir`pm2File`fileDir!(`$();`$();`$();`$();`$();`$();();`$();();0#0j;`$();`$();`$();`$();`$());
  if[0=count env0;:empty];
  dd:.plant.dataDir jobj;
  dataDir:{[arg;x] key[x]!key[x]{[arg;x;y] (`$.bt.print["%root%/data/%plant%/%env%"] arg,.bt.md[`env]x)^y}[arg]'value x}[arg0] dd;
@@ -186,6 +186,13 @@ d).plant.dataDir
   m:.util.deepMerge[g;p];
   $[`host in key m;$[11h=type m`host;first m`host;m`host];`localhost]
   }[global;env0]'[env;proc] from process;
+ process:update partition:{[global;env]
+  g:$[env in key global;global env;()!()];
+  p:$[`partition in key g;g`partition;`date];
+  if[10h=type p;p:`$p];
+  if[11h=type p;p:first p];
+  $[(-11h=type p) and not null p;p;`date]
+  }[global]@'env from process;
  process:update dataDir:dataDir env from process;
  process:update pm2File:`$.bt.print[":%dataDir%/pm2/%uid%"]@'process from process;
  process:update fileDir:`${[arg;p] .bt.print[":%root%/plant/%plant%/%env%/%proc%"] arg,p}[arg0;]@'process from process;
@@ -198,14 +205,15 @@ d).plant.process
 
 .plant.schema:{[arg0]
  pe:.plant.parseEnvs arg0`jobj;
- env0:pe`env0;
- empty:flip`env`tname`column`tipe`rattr`hattr`tick`rdb`hdb`cdb`replay`upd`storage!(`$();`$();();();();();();();();();();();());
+ global:pe`global; env0:pe`env0;
+ empty:flip`env`tname`column`tipe`rattr`hattr`tick`rdb`hdb`replay`upd`storage!(`$();`$();();();();();();();();();();());
  if[0=count env0;:empty];
  allEnv:.util.ctablen[4] env0;
  schemas:update sym:{x[0],2_x}@'sym from select from allEnv where (2<count each sym), sym[;1]=`schema;
  if[0=count schemas;:empty];
- schemas:update v:count[i]#enlist[`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time] from schemas where sym[;2]=`storage,v~'`partition;
- schemas:update v:count[i]#enlist[`type`mode`partitionCol`partAttrCol`sortCol!`splay`auto`date`sym`time] from schemas where sym[;2]=`storage,v~'`splay;
+ envPart:{[global;e] g:$[e in key global;global e;()!()]; p:$[`partition in key g;g`partition;`date]; if[10h=type p;p:`$p]; if[11h=type p;p:first p]; $[(-11h=type p) and not null p;p;`date] }[global];
+ schemas:update v:{[ep;s] `type`mode`partitionCol`partAttrCol`sortCol!(`partition;`auto;ep s 0;`sym;`time)}[envPart]@'sym from schemas where sym[;2]=`storage,v~'`partition;
+ schemas:update v:{[ep;s] `type`mode`partitionCol`partAttrCol`sortCol!(`splay;`auto;ep s 0;`sym;`time)}[envPart]@'sym from schemas where sym[;2]=`storage,v~'`splay;
  schemas:update v:count[i]#enlist[`type`mode`partAttrCol`sortCol!`flat`auto`sym`time] from schemas where sym[;2]=`storage,v~'`flat;
  columns:select sym,cnt:{count "," vs x}@'v,col:{`$"," vs x}@'v from schemas where sym[;2]=`column;
  if[0=count columns;:empty];
@@ -214,13 +222,12 @@ d).plant.process
  default:default,select sym:.[sym;(::;2);:;`tick],v:count[i]#enlist `default from columns;
  default:default,select sym:.[sym;(::;2);:;`rdb],v:count[i]#enlist `default from columns;
  default:default,select sym:.[sym;(::;2);:;`hdb],v:count[i]#enlist `default from columns;
- default:default,select sym:.[sym;(::;2);:;`cdb],v:count[i]#enlist `default from columns;
  default:default,select sym:.[sym;(::;2);:;`replay],v:count[i]#enlist `default from columns;
  default:default,select sym:.[sym;(::;2);:;`upd],v:count[i]#(::) from columns;
- default:default,select sym:.[sym;(::;2);:;`storage],v:count[i]#enlist `type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time from columns;
+ default:default,select sym:.[sym;(::;2);:;`storage],v:{[ep;s] `type`mode`partitionCol`partAttrCol`sortCol!(`partition;`auto;ep s 0;`sym;`time)}[envPart]@'sym from columns;
  schemas:.tidyq.dcast[;"env,tname";"%col% ~~ cval"] select env:sym[;0],tname:sym[;1],col:sym[;2],cval:v from 0!select by sym from default,schemas;
  fnc:{[mode;env;x] @[x;;:;.Q.dd[env]mode] where `default=x:(),x};
- schemas:update tick:fnc'[`tick;env;tick],rdb:fnc'[`rdb;env;rdb],hdb:fnc'[`hdb;env;hdb],replay:fnc'[`replay;env;replay],cdb:fnc'[`cdb;env;cdb] from schemas;
+ schemas:update tick:fnc'[`tick;env;tick],rdb:fnc'[`rdb;env;rdb],hdb:fnc'[`hdb;env;hdb],replay:fnc'[`replay;env;replay] from schemas;
  schemas:update column:`${"," vs x}@'column from schemas
  }
 
@@ -253,6 +260,11 @@ d).plant.schema
  missingLibs:allLibs where not {@[{$[10h=type p:.import.cpath x;not ()~key hsym `$p;0b]};x;0b]}@'allLibs;
  if[0<count missingLibs;
   errs,:{.bt.print["unknown library '%0'"] enlist x}@'missingLibs;
+  ];
+ / partition domain check
+ badPart:select from process where not partition in `date`month`year`int;
+ if[0<count badPart;
+  errs,:{.bt.print["invalid partition '%partition%' on %luid% (expected: date, month, year, int)"] x}@'badPart;
   ];
  / schema column vs tipe length check
  if[0<count schema;
@@ -318,3 +330,17 @@ d).plant.create
 d).plant.cFile
  Create empty per-process override .q files under each process fileDir (without overwriting existing files)
  q) .plant.cFile arg
+
+
+.plant.getProcs:{[arg]
+ arg:arg,.bt.md[`root] `$.import.repository.con arg`repo;
+ arg:arg,.bt.md[`jobj] .plant.load arg;
+ procs:.plant.process arg;
+ select uid:luid, host, port,user:`,passwd:count[i]#enlist"" from procs
+ }
+
+d).plant.getProcs
+ Load a plant by `repo`plant and return a connection-ready process table (uid, host, port, user, passwd) suitable for .hopen.add or .remote.add
+ q) .plant.getProcs `repo`plant!(`btick2;`dev)
+
+

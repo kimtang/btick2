@@ -1,0 +1,60 @@
+{
+  "global": {
+    "dev": {
+      "basePort": 46300,
+      "host.s": "localhost"
+    }
+  },
+  "dev": {
+    "process": {
+      "bus": {
+        "lib": "randomSeed,setPort,bus_fast,bus.server,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 1"
+          }
+        }
+      },
+      "tick": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.stream,tick.hft,tick.legacy,heartbeat.server,berror.server",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 2"
+          }
+        }
+      },
+      "rdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.sub,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 3"
+          }
+        }
+      },
+      "worker": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 4"
+          }
+        }
+      }
+    },
+    "schema": {
+      "heartbeat": {
+        "column": "time,sym,pid,used,heap,peak,wmax,mmap,mphy,syms,symw",
+        "tipe": "psjjjjjjjjj",
+        "rattr": "sg*********",
+        "hattr": "Sp*********",
+        "storage.s": "partition"
+      },
+      "berror": {
+        "column": "time,uid,action,mode,stime,etime,seq,eseq,result,arg,error",
+        "tipe": "psssppjj**s",
+        "rattr": "sg*********",
+        "hattr": "Sp*********",
+        "storage.s": "partition"
+      }
+    }
+  }
+}

@@ -16,8 +16,16 @@
           }
         }
       },
+      "backfill": {
+        "lib": "randomSeed,setPort,bus.client,bf,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 7"
+          }
+        }
+      },
       "hdb": {
-        "lib": "randomSeed,setPort,bus.client,heartbeat.client,berror.client",
+        "lib": "randomSeed,setPort,bus.client,tick.hdb,heartbeat.client,berror.client",
         "instance": 2,
         "arg": {
           "setPort": {

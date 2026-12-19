@@ -1,5 +1,5 @@
 
-.qtx.testSuiter[`tick1;`repo`root`lib`file!`btick2`blib`tick`001;"test blib/tick helpers, stream logging/EOD, hft publish, sub replay/EOD, legacy .u.sub, replay init, and cdb"]
+.qtx.testSuiter[`tick1;`repo`root`lib`file!`btick2`blib`tick`001;"test blib/tick helpers, stream logging/EOD, hft publish, sub replay/EOD, legacy .u.sub, replay init, and hdb"]
   .qtx.before[{
     .tkt.savedSelfProc:$[`proc in key `.self;.self.proc;(::)];
     .tkt.savedSelfProcess:$[`process in key `.self;.self.process;(::)];
@@ -12,11 +12,12 @@
     .tkt.jobj:`global`dev!(
       enlist[`dev]!enlist `host.s`basePort!("localhost";"42000");
       `process`schema!(
-        `tick`rdb`replay`cdb!(
+        `tick`rdb`replay`hdb1`hdb2!(
           `lib`arg!("setPort,tick.stream,tick.hft";enlist[`setPort]!enlist enlist[`port.j]!enlist 42001f);
           `lib`arg!("setPort,tick.sub";enlist[`setPort]!enlist enlist[`port.j]!enlist 42002f);
           `lib`arg!("setPort,tick.replay";enlist[`setPort]!enlist enlist[`port.j]!enlist 42003f);
-          `lib`arg!("setPort,tick.cdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42004f)
+          `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42004f);
+          `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42005f)
           );
         enlist[`tkt_trade]!enlist `column`tipe`storage.s!("time,sym,price,size";"psfj";"partition")
         )
@@ -57,7 +58,33 @@
       t4:.tick.addCols[`tkt_trade;([]sym:`a`b;px:1 2f)];
       (1=count t1) and (2=count t2) and (1=count t3) and (2=count t4)
       }]
-    .qtx.shouldEq[`3;"tick.gw loads and reports status";`gw;{.import.module`tick.gw; .tick.gw.summary[]}]
+    .qtx.shouldTrue[`3;"tick.gw initializes rdb/hdb backend routing table, round-robins, handles stale dead handles, and validates select/unenum";{
+      .import.module`tick.gw;
+      pGw:first select from .tkt.process where proc=`tick;
+      .bt.action[`.tick.gw.init] `process`proc0!(.tkt.process;pGw);
+      s:.tick.gw.summary[];
+      picks:.tick.gw.pickHdl each 3#enlist 10 20i;
+      emptyPick:null .tick.gw.pickHdl 0#0i;
+      rot:.tick.gw.rotateHdls 10 20 30i;
+      / stale handle not in .z.W gets marked null and raises unavailable
+      update hdl:9999i from `.tick.gw.con where role=`rdb;
+      staleErr:@[{.tick.gw.query[`rdb;"1+1"]};::;{`$x}];
+      clearedDead:all null exec hdl from .tick.gw.con where role=`rdb;
+      / select validation & unenum on keyed table + nested enum list
+      invPart:@[{.tick.gw.select[`tkt_trade;0nd;.z.D]};::;{`$x}];
+      revRange:()~.tick.gw.select[`tkt_trade;.z.D+1;.z.D];
+      .tick.gw.partition:`month;
+      revMonth:()~.tick.gw.select[`tkt_trade;2026.12m;2026.01m];
+      .tick.gw.partition:`year;
+      revYear:()~.tick.gw.select[`tkt_trade;2027i;2025i];
+      .tick.gw.partition:`date;
+      `tkt_dom set `A`B`C;
+      uTbl:.tick.gw.unenum 1!([]k:`x`y;s:`tkt_dom?`A`B;sl:(`tkt_dom?`A`C;`tkt_dom?enlist `B));
+      delete tkt_dom from `.;
+      (3=count s) and (all `rdb`hdb in exec role from s) and (10 20 10i~picks) and emptyPick and (3=count rot) and
+      (`.tick.gw.unavailable=staleErr) and clearedDead and (`.tick.gw.invalid_partition=invPart) and revRange and revMonth and revYear and
+      (11h=type uTbl`s) and (`A`B~uTbl`s) and (`A`C~first uTbl`sl)
+      }]
     .qtx.nil
     ]
   .qtx.testCase[`tickStreamHftLegacy;"tick.stream + tick.hft + tick.legacy logging, rotation, EOD, and .u.sub"][
@@ -72,7 +99,7 @@
       / publish with zero subscribers (must not fail on -25!)
       upd[`tkt_trade;([]time:enlist .z.P;sym:enlist `AAPL;price:enlist 150f;size:enlist 100)];
       upd[`tkt_trade;([]time:enlist .z.P;sym:enlist `GOOG;price:enlist 2800f;size:enlist 50)];
-      okCounts:(2=.tick.i) and 2=.tick.j;
+      okCounts:(3=.tick.i) and 3=.tick.j;
       / test legacy .u.sub filter selector
       .u.sub[`tkt_trade;enlist `AAPL];
       selFn:last exec sel from .tick.con where tname=`tkt_trade;
@@ -99,7 +126,7 @@
       }]
     .qtx.nil
     ]
-  .qtx.testCase[`tickSubReplayCdb;"tick.sub RDB replay & EOD reset, tick.replay init, and tick.cdb init"][
+  .qtx.testCase[`tickSubReplayHdb;"tick.sub RDB replay & EOD reset, tick.replay init, and tick.hdb init"][
     .qtx.shouldTrue[`0;"tick.sub initializes tables, replays TP log file, calls getLogFiles, and clears on EOD";{
       .import.module`tick.sub;
       pRdb:first select from .tkt.process where proc=`rdb;
@@ -121,24 +148,31 @@
       pTick:first select from .tkt.process where proc=`tick;
       .self.proc:pRep; .self.process:.tkt.process; .self.schema:.tkt.schema;
       .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRep;.tkt.schema;.tkt.process);
-      symP:`$.bt.print["%cdbPath%/root/%symFile%"] .tick;
-      parP:`$.bt.print["%cdbPath%/root/par.txt"] .tick;
+      symP:`$.bt.print["%hdbPath%/root/%symFile%"] .tick;
+      parP:`$.bt.print["%hdbPath%/root/par.txt"] .tick;
       wt:.bt.action[`.tick.waitForTick] ()!();
       .bt.action[`.tick.logFiles] .bt.md[`payload] enlist pTick,`d`logFiles!(.z.D;enlist .tkt.savedLog);
       delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.replay.loop~/:{[a] @[{x 0};a;`]} each arg;
       .bt.action[`.tick.replay.loop] ()!();
       delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.replay.loop~/:{[a] @[{x 0};a;`]} each arg;
       replayedOk:(1=count .tick.files) and first .tick.files`replay;
-      stagedDir:.Q.dd[.tick.cdbPath;`staging,.z.D];
+      stagedDir:.Q.dd[.tick.hdbPath;`staging,.z.D];
       stagedOk:0<count key stagedDir;
       (`devsym~.tick.symFile) and (`odevsym~.tick.osymFile) and (symP~key symP) and (parP~key parP) and (0<count .tick.hattr) and
       (`.tick.askForLogs~wt`topic) and replayedOk and stagedOk
       }]
-    .qtx.shouldTrue[`2;"tick.cdb initializes cdb path and replay luid list cleanly";{
-      .import.module`tick.cdb;
-      pCdb:first select from .tkt.process where proc=`cdb;
-      .bt.action[`.tick.cdb.init] `process`proc0`schema!(.tkt.process;pCdb;.tkt.schema);
-      (.tick.cdb like "*/dev/cdb") and `dev.replay in .tick.replay
+    .qtx.shouldTrue[`2;"tick.hdb initializes hdb path, env, summary, and safely guards .hdb.reload/.replay.eod payloads";{
+      .import.module`tick.hdb;
+      pHdb:first select from .tkt.process where proc=`hdb1;
+      .bt.action[`.tick.hdb.init] `process`proc0`schema!(.tkt.process;pHdb;.tkt.schema);
+      hs:.tick.hdb.summary[];
+      iffFn:(.bt.sel[`.hdb.reload]`iff)`fnc;
+      okBadTbl:not iffFn ([]other:enlist `dev);
+      okWrongEnv:not iffFn enlist[`env]!enlist `prod;
+      okRightEnv:iffFn enlist[`env]!enlist `dev;
+      okBatchEnv:iffFn ([]env:`prod`dev);
+      (.tick.hdbDir like "*/dev/hdb") and (`dev=.tick.env) and (`dev.replay in .tick.replay) and
+      (0j=hs`reloadCnt) and okBadTbl and okWrongEnv and okRightEnv and okBatchEnv
       }]
     .qtx.nil
     ]

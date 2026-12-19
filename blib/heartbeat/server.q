@@ -12,8 +12,8 @@ d)lib %btick2%/blib/heartbeat/server.q
 
 .bt.addDelay[`.heartbeat.sendHeartbeat]{`tipe`time!(`in;.heartbeat.sendTime)}
 .bt.add[`.heartbeat.init`.heartbeat.sendHeartbeat;`.heartbeat.sendHeartbeat]{
- u:$[(99h=type .heartbeat.proc) and `uid in key .heartbeat.proc;.heartbeat.proc`uid;`self];
- .bt.md[`payload] enlist (`date`time`sym`pid!(.z.D;.z.P;u;.z.i)),.Q.w[]
+ u:$[99h=type .heartbeat.proc;$[`uid in key .heartbeat.proc;.heartbeat.proc`uid;`self];`self];
+ .bt.md[`payload] enlist (`time`sym`pid!(.z.P;u;"j"$.z.i)),.Q.w[]
  }
 
 .bt.add[`.heartbeat.sendHeartbeat;`.heartbeat.receiveHeartBeat]{[payload]

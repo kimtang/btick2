@@ -4,12 +4,12 @@ A modular, cross-platform (Windows / Linux / macOS) kdb+/q framework for behavio
 
 ## Architecture
 
-`btick2` organizes all 30 modules across two roots resolved by a single unified `.import` loader (`.import.roots: \`qlib\`blib`):
+`btick2` organizes all 31 modules across two roots resolved by a single unified `.import` loader (`.import.roots: \`qlib\`blib`):
 
 - **`qlib/` (24 modules)** — General-purpose libraries usable in any q session (behaviour engine, module loader, test runner, IPC, process management, data/HDB utilities, lightweight pub/sub TP, R integration).
-- **`blib/` (6 modules)** — `.action.init` plant-process behaviour plugins (`berror`, `bus`, `heartbeat`, `randomSeed`, `setPort`, `tick`) loaded dynamically by `action.q` inside managed plant processes.
+- **`blib/` (7 modules)** — `.action.init` plant-process behaviour plugins (`berror`, `bf`, `bus`, `heartbeat`, `randomSeed`, `setPort`, `tick`) loaded dynamically by `action.q` inside managed plant processes.
 - **`plant/`** — Ready-to-run declarative JSON plant topologies (`base.json`, `dev.json`, `bus.json`, `tick.json`) with `"extends"` template inheritance, optional external `schemas/<env>/*.json`, and multi-instance scaling (`"instance": N`).
-- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (e.g. `test_bus` across 5 live processes).
+- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (`test_bus`, `test_tick`, `test_monitor`, `test_part`).
 
 ## Quick Start
 
@@ -135,7 +135,7 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 | **Light TP** | `tp` | [tp.md](qlib/tp/tp.md) | Standalone zero-config pub/sub tickerplant (`.tp.spawn`/`.tp.stop`) |
 | **External** | `rlang` | [rlang.md](qlib/rlang/rlang.md) | R integration (`rserver`) with graceful load guard |
 
-### `blib/` — Plant Behaviour Plugins (6)
+### `blib/` — Plant Behaviour Plugins (7)
 
 | Module | Documentation | Purpose |
 |---|---|---|
@@ -144,7 +144,8 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 | `bus` | [bus.md](blib/bus/bus.md) | Multi-environment topic pub/sub message bus (`bus.server`, `bus.client`) |
 | `heartbeat` | [heartbeat.md](blib/heartbeat/heartbeat.md) | Process memory/health heartbeat publisher & collector |
 | `berror` | [berror.md](blib/berror/berror.md) | Distributed `.bt.history` error collector & forwarder |
-| `tick` | [tick.md](blib/tick/tick.md) | Full plant tick suite (`stream`, `hft`, `sub`, `replay`, `cdb`, `gw`, `legacy`) |
+| `tick` | [tick.md](blib/tick/tick.md) | Full plant tick suite (`stream`, `hft`, `sub`, `replay`, `hdb`, `gw`, `legacy`) |
+| `bf` | [bf.md](blib/bf/bf.md) | Historical HDB backfill process (`register`, `push`, `commit`, `reject` + `.hdb.reload`) |
 
 ## Project Layout
 

@@ -32,6 +32,7 @@ d)lib %btick2%/blib/tick/stream.q
 
 .bt.add[`.tick.init.schemas;`.tick.stream.iLogFile]{[proc0]
  if[`l in key `.tick;@[hclose;.tick.l;{()}]];
+ delete from `.bt.tme where null runAt, fnc=`.bt.action, ({[a] @[{x 0};a;`]} each arg) in `.tick.stream.cLogFile`.tick.stream.eod;
  .tick.d:.z.D;
  folder:`$.bt.print[":%dataDir%/%env%/%proc%"] proc0;
  f:key folder;
@@ -46,9 +47,9 @@ d)lib %btick2%/blib/tick/stream.q
  .tick.L:`$.bt.print[":%dataDir%/%env%/%proc%/%d%.%nLogFile%"] .tick,proc0;
  .[.tick.L;();:;()];
  .tick.l:hopen .tick.L;
- .tick.i:0;
- .tick.j:0;
  .tick.l enlist enlist[`ipd;`info;] .tick.stream.meta[];
+ .tick.i:1;
+ .tick.j:1;
  }
 
 .bt.addDelay[`.tick.stream.cLogFile]{`tipe`time!(`in;00:05)}
@@ -59,9 +60,9 @@ d)lib %btick2%/blib/tick/stream.q
  .tick.L:`$.bt.print[":%dataDir%/%env%/%proc%/%d%.%nLogFile%"] .tick,proc0;
  .[.tick.L;();:;()];
  .tick.l:hopen .tick.L;
- .tick.i:0;
- .tick.j:0;
  .tick.l enlist enlist[`ipd;`info;] .tick.stream.meta[];
+ .tick.i:1;
+ .tick.j:1;
  `topic`payload!(`.tick.logFiles;`uid`logFiles`d#.tick,proc0)
  }
 
@@ -80,9 +81,10 @@ d)lib %btick2%/blib/tick/stream.q
  .tick.L:`$.bt.print[":%dataDir%/%env%/%proc%/%d%.%nLogFile%"] .tick,proc0;
  .[.tick.L;();:;()];
  .tick.l:hopen .tick.L;
- .tick.i:0;
- .tick.j:0;
  .tick.l enlist enlist[`ipd;`eod;] .tick.stream.meta[];
+ .tick.i:1;
+ .tick.j:1;
+ tmp[`logFiles]:distinct tmp[`logFiles],tmp`L;
  `topic`payload!(`.tick.eod;proc0,`d`logFiles#tmp)
  }
 
@@ -100,7 +102,14 @@ d)lib %btick2%/blib/tick/stream.q
 upd:{[tname;data] .bt.action[`.tick.upd] `tname`data!($[10h=type tname;`$;(::)] tname;data); }
 ipd:{[tname;data] .bt.action[`.tick.ipd] `tname`data!($[10h=type tname;`$;(::)] tname;data); }
 
-.bt.addIff[`.tick.askForLogs]{[payload] if[not `proc in key `.self;:0b]; .self.proc[`uid] in (raze payload)`uid}
+.bt.addIff[`.tick.askForLogs]{[payload]
+ if[not `proc in key `.self;:0b];
+ p:raze payload;
+ if[98h=type p;if[not `uid in cols p;:0b];:.self.proc[`uid] in p`uid];
+ if[not 99h=type p;:0b];
+ if[not `uid in key p;:0b];
+ .self.proc[`uid] in p`uid
+ }
 .bt.add[`;`.tick.askForLogs]{`topic`payload!(`.tick.logFiles;`uid`logFiles`d#.tick,.self.proc)}
 
 .bt.addOnlyBehaviour[`.tick.askForLogs]`.bus.sendTweet;

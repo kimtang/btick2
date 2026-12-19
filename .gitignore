@@ -6,6 +6,7 @@ excel
 
 # Generated runtime, plant, and test data artifacts
 data/
+systest/data/
 data1/
 tdata/
 tmp/
@@ -14,14 +15,20 @@ data/**/pm2/
 !qlib/pm2/
 db[0-9]*/
 qtx_tmp*/
+bft_*/
+btick2_test_home_*/
 pics/
 *.tmp
+*.bak
 *.sbl
 *.log
+*.q_
 .keep
 
 # kdb+ licenses & local secrets
 *.lic
+.env
+.env.*
 
 # Python / R / C++ build artifacts
 __pycache__/
@@ -34,6 +41,8 @@ out/
 # Editor & OS junk
 .vscode/
 .idea/
+*.sublime-project
+*.sublime-workspace
 *.swp
 *.swo
 *~

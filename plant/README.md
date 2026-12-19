@@ -6,10 +6,10 @@ This directory holds declarative plant topologies managed by [pm2.q](../pm2.q), 
 
 | Plant | Description | Base Port(s) |
 |---|---|---|
-| [base.json](base.json) | Reusable `admin` template (`bus`, `tick`, `replay`, `rdb`, `cdb` + `heartbeat`/`berror` schemas) | `32000` |
+| [base.json](base.json) | Reusable `admin` template (`bus`, `tick`, `replay`, `rdb`, `hdb` + `heartbeat`/`berror` schemas) | `32000` |
 | [dev.json](dev.json) | Ultra-minimal 2-process starter plant (`bus` + `tick`, `trade` schema) for quick local tests | `33000` |
 | [bus.json](bus.json) | Two-environment message bus (`ex1` + `ex2` bus servers & `pub`/`sub` clients) | `34000`, `35000` |
-| [tick.json](tick.json) | Full tick plant (`"extends": "base"`, adds `gw`, multi-instance `hdb0`/`hdb1`, inline `trade` + external [quote.json](tick/schemas/admin/quote.json)) | `36000` |
+| [tick.json](tick.json) | Full tick plant (`"extends": "base"`, adds `gw`, `backfill`, multi-instance `hdb0`/`hdb1`, inline `trade` + external [quote.json](tick/schemas/admin/quote.json)) | `36000` |
 
 ## Common CLI Commands (`src/pm2.q`)
 

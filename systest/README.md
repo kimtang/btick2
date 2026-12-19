@@ -31,6 +31,9 @@ qpm -json systest/systest.json info all
 | Plant | Test Suite | Coverage |
 |---|---|---|
 | [plant/test_bus.json](plant/test_bus.json) | [qlib/test_bus/test/001.q](qlib/test_bus/test/001.q) | 5 live processes (`ex1.bus`, `ex1.client1`, `ex1.client2`, `ex2.bus`, `ex2.client3`): single-env delivery, topic isolation, cross-env bus-to-bus routing, reconnect resilience, zero process errors |
+| [plant/test_tick.json](plant/test_tick.json) | [qlib/test_tick/test/001.q](qlib/test_tick/test/001.q) | 8 live processes (`dev.bus`, `dev.tick`, `dev.rdb`, `dev.replay`, `dev.hdb0`, `dev.hdb1`, `dev.gw`, `dev.backfill`): live stream→rdb pub/sub, TP log replay on `rdb` restart, EOD rollover → `replay` HDB persistence → `.hdb.reload` across `hdb0`/`hdb1`, `gw` round-robin + `hdb`/`rdb` merge, and `bf` backfill reject/replace/append |
+| [plant/test_monitor.json](plant/test_monitor.json) | [qlib/test_monitor/test/001.q](qlib/test_monitor/test/001.q) | 4 live processes (`dev.bus`, `dev.tick`, `dev.rdb`, `dev.worker`): live `heartbeat` telemetry fan-in from all processes plus remote (`berror.client`) and local (`berror.server`) error streaming into `rdb` |
+| [plant/test_part.json](plant/test_part.json) | [qlib/test_part/test/001.q](qlib/test_part/test/001.q) | 7 live processes (`mon` env, `"partition.s": "month"`): multi-day daily EOD merge inside one `YYYY.MM` partition, month backfill (`replace` + date-coerced `append`), and unified `gw.select` across `month` HDB + live `rdb` |
 
 ## Interactive Debugging (Step-by-Step)
 
@@ -65,8 +68,8 @@ To spawn the live `test_bus` plant, poke processes manually, and step through as
 
 See [qlib/qtx/qtx.md](../qlib/qtx/qtx.md#how-to-interactive-step-by-step-debugging) for the full interactive debugging reference.
 
-## Adding a New System Test (e.g. `test_tick`)
+## Adding a New System Test
 
-1. Add `systest/plant/test_tick.json` defining the target plant topology.
+1. Add `systest/plant/<name>.json` defining the target plant topology.
 2. Add any test-only plugins under `systest/blib/`.
-3. Add `systest/qlib/test_tick/{test_tick.q,test_tick.md,.dignore,test/001.q}` using `.systest.loadPlant`, `.systest.startPlant`, `.systest.waitAllIpc`, `.systest.waitUntil`, `.systest.checkNoErrors`, and `.systest.stopPlant`.
+3. Add `systest/qlib/<name>/{<name>.q,<name>.md,.dignore,test/001.q}` using `.systest.loadPlant`, `.systest.startPlant`, `.systest.waitAllIpc`, `.systest.waitUntil`, `.systest.checkNoErrors`, and `.systest.stopPlant`.

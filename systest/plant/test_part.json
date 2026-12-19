@@ -1,0 +1,78 @@
+{
+  "global": {
+    "mon": {
+      "basePort": 46400,
+      "host.s": "localhost",
+      "partition.s": "month"
+    }
+  },
+  "mon": {
+    "process": {
+      "bus": {
+        "lib": "randomSeed,setPort,bus_fast,bus.server",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 1"
+          }
+        }
+      },
+      "tick": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.stream,tick.hft,tick.legacy",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 2"
+          }
+        }
+      },
+      "rdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.sub",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 3"
+          }
+        }
+      },
+      "replay": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.replay",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 4"
+          }
+        }
+      },
+      "hdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.hdb",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 5"
+          }
+        }
+      },
+      "gw": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.gw",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 6"
+          }
+        }
+      },
+      "backfill": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,bf",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 7"
+          }
+        }
+      }
+    },
+    "schema": {
+      "trade": {
+        "column": "time,sym,price,size",
+        "tipe": "psfj",
+        "rattr": "sg**",
+        "hattr": "Sp**",
+        "storage.s": "partition"
+      }
+    }
+  }
+}

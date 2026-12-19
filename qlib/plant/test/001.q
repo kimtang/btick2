@@ -22,7 +22,11 @@
     }]
   .qtx.testCase[`plantCore;"process, schema, dataDir, cFile, and empty JSON safety"][
     .qtx.shouldTrue[`0;"file loaded successfully";{[loadResult] null loadResult`error}]
-    .qtx.shouldTrue[`1;"summary lists all public functions";{all `load`list`validate`create`process`schema`dataDir`cFile in .plant.summary[]}]
+    .qtx.shouldTrue[`1;"summary lists all public functions and getProcs returns connection table";{
+      gp:.plant.getProcs `repo`plant!(`btick2;`dev);
+      (all `load`list`validate`create`process`schema`dataDir`cFile`getProcs in .plant.summary[]) and
+      (2=count gp) and (`uid`host`port`user`passwd~cols gp) and (all `dev.bus`dev.tick in gp`uid)
+      }]
     .qtx.shouldTrue[`2;"process parses envs, procs, libs, ports, hosts, paths";{
       p:.plant.process .plnt.arg;
       (2=count p) and (all `tick`rdb in p`proc) and
@@ -101,7 +105,7 @@
     .qtx.shouldTrue[`0;"validate passes on valid plant and detects port collisions, unknown libs, and schema mismatch";{
       okRes:.plant.validate .plnt.arg;
       badJ:`global`dev!(
-        enlist[`dev]!enlist `host.s`basePort!("localhost";33000);
+        enlist[`dev]!enlist `host.s`basePort`partition.s!("localhost";33000;"week");
         `process`schema!(
           `p1`p2!(
             `lib`arg!("setPort,nonexistent_lib_xyz";enlist[`setPort]!enlist enlist[`port.j]!enlist 33001);
@@ -111,7 +115,17 @@
           )
         );
       badRes:.plant.validate `repo`plant`root`jobj!(`btick2;`bad;`$.plnt.tmp;badJ);
-      (okRes`ok) and (not badRes`ok) and (3<=count badRes`errors)
+      / valid month partition propagates to process and schema storage.partitionCol
+      monJ:`global`mon!(
+        enlist[`mon]!enlist `host.s`basePort`partition.s!("localhost";33100;"month");
+        `process`schema!(
+          enlist[`hdb]!enlist `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 33101);
+          enlist[`trade]!enlist `column`tipe`storage.s!("time,sym,px";"psf";"partition")
+          )
+        );
+      monRes:.plant.validate `repo`plant`root`jobj!(`btick2;`monp;`$.plnt.tmp;monJ);
+      (okRes`ok) and (not badRes`ok) and (4<=count badRes`errors) and
+      (monRes`ok) and (`month~first monRes[`process]`partition) and (`month~(first monRes[`schema]`storage)`partitionCol)
       }]
     .qtx.shouldTrue[`1;"create scaffolds standalone plant, enforces overwrite guard, and creates cFile stubs";{
       r:`$.plnt.tmp;
