@@ -423,11 +423,20 @@ d).dbmaint.part.read
 
 .dbmaint.part.sortIdx:{[tbl;s]
  pCols:exec column from s where hattr="p";
- sCols:exec column from s where hattr="S";
+ sCols:exec column from s where hattr in "sS";
  $[0=count tbl;til 0;
    1=count pCols;[a:tbl first pCols; b:$[1=count sCols;tbl first sCols;a]; exec ind from `a`b xasc update ind:i from ([]a;b)];
    1=count sCols;iasc tbl first sCols;
    til count tbl]
+ }
+
+.dbmaint.part.isPartDir:{[ptype;k]
+ s:string k;
+ if[ptype=`date;:not null "D"$s];
+ if[ptype=`month;:(7=count s) and ("."=s 4) and not null "D"$s,".01"];
+ if[ptype=`year;y:"J"$s;:(4=count s) and (not null y) and (y>=1000j) and y<=9999j];
+ if[ptype=`int;:not null "J"$s];
+ 0b
  }
 
 .dbmaint.part.enumVal:{[symFile;tp;d]
@@ -497,16 +506,15 @@ d).dbmaint.part.write
  tdir:.Q.dd[hdbDir;tn];
  symPath:.Q.dd[hdbDir;symFile];
  symVec:$[symPath~key symPath;get symPath;`$()];
- if[(mode=`append) and not ()~key tdir;
+ if[(mode=`append) and 11h=type key tdir;
   existing:flip cs!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[symVec;tdir] each cs;
   tbl:existing,tbl;
   ];
  if[(mode=`replace) and not ()~key tdir;
   k0:key tdir;
-  if[11h=type k0;
-   stale:k0 except cs,`.d;
-   if[0<count stale;{.dbmaint.rm .Q.dd[x;y]}[tdir;] each stale];
-   ];
+  $[11h=type k0;
+   [stale:k0 except cs,`.d; if[0<count stale;{.dbmaint.rm .Q.dd[x;y]}[tdir;] each stale]];
+   .dbmaint.rm tdir];
   ];
  symFile set symVec;
  s:select tname:tn,column:cs from ([]i:til count cs);
@@ -553,6 +561,9 @@ d).dbmaint.table.splayWrite
   existing:.dbmaint.table.flatRead[tpath;cs;symVec];
   tbl:existing,tbl;
   ];
+ if[(mode=`replace) and 11h=type key tpath;
+  .dbmaint.rm tpath;
+  ];
  symFile set symVec;
  s:select tname:tn,column:cs from ([]i:til count cs);
  s:s lj arg`tipe;
@@ -598,11 +609,11 @@ d).dbmaint.table.write
  if[storage=`partition;
   ks:key hd;
   if[not 11h=type ks;:0#`];
-  isPart:{[hd;k]
+  isPart:{[hd;pt;k]
    p:.Q.dd[hd;k];
    ck:key p;
-   (11h=type ck) and not `.d in ck
-   }[hd;] each ks;
+   (11h=type ck) and (not `.d in ck) and .dbmaint.part.isPartDir[pt;k]
+   }[hd;ptype;] each ks;
   pdirs:ks where isPart;
   if[0=count pdirs;:0#`];
   targets:.Q.dd[hd;] each flip (pdirs;count[pdirs]#tname);

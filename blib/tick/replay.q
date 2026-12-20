@@ -18,6 +18,26 @@ upd0:{[i;tname;data]
 
 ipd:{[tname;data]}
 
+.tick.rebuildReplayMeta:{[]
+ if[0=count .tick.schemas;
+  .tick.c:()!();
+  .tick.t:()!();
+  .tick.tipe:2!flip`tname`column`tipe!"ssc"$\:();
+  .tick.hattr:2!flip`tname`column`hattr!"ssc"$\:();
+  .tick.storage:()!();
+  .tick.u:enlist[`]!enlist {[x] x};
+  .tick.a:()!();
+  :()
+  ];
+ .tick.c:exec tname!column from .tick.schemas;
+ .tick.t:exec tname!tname from .tick.schemas;
+ .tick.tipe:2!ungroup select tname,column,tipe from .tick.schemas;
+ .tick.hattr:2!ungroup select tname,column,hattr from .tick.schemas;
+ .tick.storage:exec tname!({$[99h=type x;$[`type in key x;x`type;`partition];10h=type x;`$x;(-11h=type x) and x in `partition`splay`flat;x;`partition]} each storage) from .tick.schemas;
+ .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
+ .tick.a:exec tname!rattr from .tick.schemas;
+ }
+
 .bt.add[`.action.init;`.tick.init.schemas]{[proc0;schema;process]
  .tick.proc:proc0;
  s0:select from schema where (.Q.dd . proc0`env`proc) in/:replay;
@@ -29,13 +49,7 @@ ipd:{[tname;data]}
  .tick.con:select uid,luid,env,proc,host:host,user:proc0`uid,port,passwd:count[i]#enlist"",hdl:0ni,mode:`init from process where luid in distinct raze exec tick from s2;
  .tick.schemas:select from s0;
  .tick.process:process;
- .tick.c:exec tname!column from .tick.schemas;
- .tick.t:exec tname!tname from .tick.schemas;
- .tick.tipe:2!ungroup select tname,column,tipe from .tick.schemas;
- .tick.hattr:2!ungroup select tname,column,hattr from .tick.schemas;
- .tick.storage:exec tname!({$[99h=type x;$[`type in key x;x`type;`partition];10h=type x;`$x;(-11h=type x) and x in `partition`splay`flat;x;`partition]} each storage) from .tick.schemas;
- .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
- .tick.a:exec tname!rattr from .tick.schemas;
+ .tick.rebuildReplayMeta[];
  .bt.execute[{[tname;column;tipe] tname set flip `int xcols update int:`int$() from column!{$[x in "*S";();x$()]} each tipe}]@'.tick.schemas;
  .tick.files:flip`date`file`num`replay!"dsjb"$\:();
  .tick.eod:flip`date`staging`tname`saved!"dssb"$\:();
@@ -50,25 +64,28 @@ ipd:{[tname;data]}
  p0:$[`proc in key `.tick;.tick.proc;$[`proc in key `.self;.self.proc;()!()]];
  luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
  env0:$[(99h=type p0) and `env in key p0;p0`env;`];
- {[luid0;env0;r]
-  if[(not null env0) and not env0=r`env;:()];
+ added:any {[p0;luid0;env0;r]
+  if[not 99h=type r;:0b];
+  if[not all `env`tname`column`tipe in key r;:0b];
+  if[(not null env0) and not env0=r`env;:0b];
   if[(not null luid0) and `replay in key r;
-   if[not luid0 in (),r`replay;:()];
+   if[not luid0 in (),r`replay;:0b];
    ];
-  a:cols[.tick.schemas]#enlist r;
-  delete from `.tick.schemas where env=r`env,tname=r`tname;
-  `.tick.schemas insert a;
+  .tick.schemas:.tick.upsertSchema[.tick.schemas;r];
   if[not (r`tname) in tables[];
    (r`tname) set flip `int xcols update int:`int$() from r[`column]!{$[x in "*S";();x$()]} each r`tipe;
    ];
-  }[luid0;env0;] each rows;
- .tick.c:exec tname!column from .tick.schemas;
- .tick.t:exec tname!tname from .tick.schemas;
- .tick.tipe:2!ungroup select tname,column,tipe from .tick.schemas;
- .tick.hattr:2!ungroup select tname,column,hattr from .tick.schemas;
- .tick.storage:exec tname!({$[99h=type x;$[`type in key x;x`type;`partition];10h=type x;`$x;(-11h=type x) and x in `partition`splay`flat;x;`partition]} each storage) from .tick.schemas;
- .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
- .tick.a:exec tname!rattr from .tick.schemas;
+  tk:(),r`tick;
+  if[0=count tk;:0b];
+  tick0:first (tk where .Q.dd[r`env;`tick] = tk),tk;
+  if[tick0 in .tick.con`luid;:0b];
+  tm:select uid,luid,env,proc,host:host,user:p0`uid,port,passwd:count[i]#enlist"",hdl:0ni,mode:`add from .tick.process where luid = tick0;
+  if[0=count tm;:0b];
+  `.tick.con insert tm;
+  1b
+  }[p0;luid0;env0;] each rows;
+ .tick.rebuildReplayMeta[];
+ if[added;.bt.action[`.tick.waitForTick] ()!()];
  }
 
 .bt.add[`.tick.init.schemas;`.tick.init.hdb]{[allData]

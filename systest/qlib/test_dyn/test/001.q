@@ -136,6 +136,39 @@
       gotRdb and (4=count mergedLive) and (all `AAPL`GOOG`MSFT`NVDA in mergedLive`sym) and
       rdbCleared and hdbPersisted and (4=count mergedAfterEod) and (all `AAPL`GOOG`MSFT`NVDA in mergedAfterEod`sym) and 0=count errs
       }]
+    .qtx.shouldTrue[`5;"restart durability: restarting backfill and rdb automatically reloads accepted schema JSONs and resumes live streaming for accepted tables";{
+      / restart backfill and rdb cleanly
+      @[hclose;.sdyn.hdls `dev.backfill;{()}]; .sdyn.hdls[`dev.backfill]:0ni;
+      @[hclose;.sdyn.hdls `dev.rdb;{()}]; .sdyn.hdls[`dev.rdb]:0ni;
+      .systest.stopProc[.sdyn.ctx;`dev;`backfill];
+      .systest.stopProc[.sdyn.ctx;`dev;`rdb];
+      .systest.startProc[.sdyn.ctx;`dev;`backfill];
+      .systest.startProc[.sdyn.ctx;`dev;`rdb];
+      bfRow:first select from .sdyn.ctx[`process] where luid=`dev.backfill;
+      rdbRow:first select from .sdyn.ctx[`process] where luid=`dev.rdb;
+      hBf:.systest.waitIpc[bfRow`host;bfRow`port;15];
+      hRdb:.systest.waitIpc[rdbRow`host;rdbRow`port;15];
+      if[(null hBf) or null hRdb;:0b];
+      .sdyn.hdls[`dev.backfill]:hBf;
+      .sdyn.hdls[`dev.rdb]:hRdb;
+      / verify backfill reloaded all 4 tables (trade + 3 accepted dynamic tables) as static from JSON
+      bfTbls:hBf ".bf.tables[]";
+      bfOk:(all `trade`dyn_quote`dyn_ledger`dyn_cfg in bfTbls`tname) and
+           (`splay=first exec storage from bfTbls where tname=`dyn_ledger) and
+           (`flat=first exec storage from bfTbls where tname=`dyn_cfg) and
+           (all `static=bfTbls`status);
+      / wait for rdb re-subscription on dyn_quote and verify live tick delivery
+      rdbReady:.systest.waitUntil[{
+        cSub:@[{x "count select from .tick.con where sub"};.sdyn.hdls `dev.rdb;0];
+        tHas:@[{`dyn_quote in x "tables[]"};.sdyn.hdls `dev.rdb;0b];
+        (1<=cSub) and tHas
+        };15];
+      .sdyn.hdls[`dev.tick] "upd[`dyn_quote;([]time:enlist .z.P;sym:enlist `META;bid:enlist 520.0;ask:enlist 520.5)]";
+      gotPostRestart:.systest.waitUntil[{1=.sdyn.hdls[`dev.rdb] "count dyn_quote"};10];
+      noLedgerInRdb:not `dyn_ledger in .sdyn.hdls[`dev.rdb] "tables[]";
+      errs:.systest.checkNoErrors .sdyn.hdls;
+      bfOk and rdbReady and gotPostRestart and noLedgerInRdb and 0=count errs
+      }]
     .qtx.nil
     ]
   .qtx.nil

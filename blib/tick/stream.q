@@ -23,13 +23,13 @@ d)lib %btick2%/blib/tick/stream.q
  luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
  env0:$[(99h=type p0) and `env in key p0;p0`env;`];
  {[luid0;env0;r]
+  if[not 99h=type r;:()];
+  if[not all `env`tname`column`tipe in key r;:()];
   if[(not null env0) and not env0=r`env;:()];
   if[(not null luid0) and `tick in key r;
    if[not luid0 in (),r`tick;:()];
    ];
-  a:cols[.tick.schemas]#enlist r;
-  delete from `.tick.schemas where env=r`env,tname=r`tname;
-  `.tick.schemas insert a;
+  .tick.schemas:.tick.upsertSchema[.tick.schemas;r];
   }[luid0;env0;] each rows;
  .tick.c:exec tname!column from .tick.schemas;
  .tick.t:exec tname from .tick.schemas;

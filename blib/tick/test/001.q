@@ -31,7 +31,7 @@
     if[`l in key `.tick;@[hclose;.tick.l;{()}]];
     delete from `.bt.tme where null runAt, fnc=`.bt.action, ({[a] @[{x 0};a;`]} each arg) like ".tick.*";
     .os.hdel .tkt.tmp;
-    {if[x in key `.;![`.;();0b;enlist x]]} each `tkt_trade`tkt_quote`tkt_bus_tbl`tkt_other_env`tkt_splay_tbl;
+    {if[x in key `.;![`.;();0b;enlist x]]} each `tkt_trade`tkt_quote`tkt_bus_tbl`tkt_other_env`tkt_splay_tbl`tkt_zero_tbl`tkt_drop_me;
     $[(::)~.tkt.savedSelfProc;if[`proc in key `.self;delete proc from `.self];.self.proc:.tkt.savedSelfProc];
     $[(::)~.tkt.savedSelfProcess;if[`process in key `.self;delete process from `.self];.self.process:.tkt.savedSelfProcess];
     $[(::)~.tkt.savedSelfSchema;if[`schema in key `.self;delete schema from `.self];.self.schema:.tkt.savedSelfSchema];
@@ -208,6 +208,32 @@
       .bt.action[`.tick.add.schema] busMsg;
       okRep:(`tkt_bus_tbl in tables[]) and (`int`time`sym`score~cols get `tkt_bus_tbl) and (`splay=.tick.storage`tkt_splay_tbl) and (not `tkt_other_env in key .tick.t);
       (3=count unw) and okStream and okSub and okRep
+      }]
+    .qtx.shouldTrue[`4;"hardening: zero-static-schema replay onboarding adds tick to .tick.con, malformed .tick.add.schema ignored, and .hdb.reload action=`drop unloads table";{
+      baseRow:first .tkt.schema;
+      zeroRow:baseRow,`tname`column`tipe`rattr`hattr`storage!(`tkt_zero_tbl;`time`sym`px;"psf";"sg*";"Sp*";`type`mode!`flat`auto);
+      / 1. tick.replay initialized with 0 static schemas -> .tick.add.schema adds tick to .tick.con
+      .import.module`tick.replay;
+      pRep:first select from .tkt.process where proc=`replay;
+      .self.proc:pRep; .self.process:.tkt.process; .self.schema:0#.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRep;0#.tkt.schema;.tkt.process);
+      conBefore:count .tick.con;
+      / malformed payload must be safely ignored
+      .bt.action[`.tick.add.schema] `topic`payload!(`.tick.add.schema;enlist (enlist `bogus)!enlist 1);
+      / valid schema adds table AND registers tick in .tick.con
+      .bt.action[`.tick.add.schema] `topic`payload!(`.tick.add.schema;enlist zeroRow);
+      conAfter:count .tick.con;
+      okZeroRep:(0=conBefore) and (1=conAfter) and (`tkt_zero_tbl in tables[]) and (`flat=.tick.storage`tkt_zero_tbl);
+      / 2. tick.hdb .hdb.reload with action=`drop unloads table from `.` (ignores wrong env)
+      .import.module`tick.hdb;
+      pHdb:first select from .tkt.process where proc=`hdb1;
+      .bt.action[`.tick.hdb.init] `process`proc0`schema!(.tkt.process;pHdb;.tkt.schema);
+      `tkt_drop_me set ([]a:1 2);
+      .bt.action[`.hdb.reload] .bt.md[`payload] `env`action`tname!(`prod;`drop;`tkt_drop_me);
+      stillThere:`tkt_drop_me in key `.;
+      .bt.action[`.hdb.reload] .bt.md[`payload] `env`action`tname!(`dev;`drop;`tkt_drop_me);
+      unloaded:not `tkt_drop_me in key `.;
+      okZeroRep and stillThere and unloaded
       }]
     .qtx.nil
     ]

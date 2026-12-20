@@ -251,6 +251,33 @@
       (2=count rmP) and splayStillThere and (1=count rmS) and (()~key sDir) and (1=count rmF) and (()~key fPath) and
       (`.dbmaint.invalid_storage=badSt)
       }]
+    .qtx.shouldTrue[`3;"hardening: isPartDir guards table.rm from non-partition dirs, lowercase 's' secondary hattr sorts cleanly, and replace handles splay<->flat transitions";{[tmpRoot]
+      okPd:(.dbmaint.part.isPartDir[`date;`2026.12.20]) and (not .dbmaint.part.isPartDir[`date;`archive]) and
+           (.dbmaint.part.isPartDir[`month;`2026.12]) and (not .dbmaint.part.isPartDir[`month;`2026.12.20]) and
+           (.dbmaint.part.isPartDir[`year;`2026]) and (not .dbmaint.part.isPartDir[`year;`99]) and
+           (.dbmaint.part.isPartDir[`int;`42]) and (not .dbmaint.part.isPartDir[`int;`tmp]);
+      hh:tmpRoot,"/hhdb";
+      / create a non-partition subfolder `archive/t1` that must NOT be deleted by table.rm[`partition]
+      .dbmaint.mkdir hh,"/archive/t1";
+      (hsym `$hh,"/archive/t1/keep.txt") 0: enlist "keep";
+      tipeT:2!([]tname:3#`t1;column:`time`sym`px;tipe:"psf");
+      hattrLowS:2!([]tname:3#`t1;column:`time`sym`px;hattr:"sp*");
+      pArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;hh;`date;2026.02.01;`t1;`time`sym`px;tipeT;hattrLowS;`hsym1;17 1 0;`replace;0b);
+      / unsorted timestamps within same sym -> lowercase 's' must secondary-sort by time ascending
+      .dbmaint.table.write[pArg;([]time:2026.02.01D10:00:00.0 2026.02.01D09:00:00.0;sym:`AAA`AAA;px:2.0 1.0)];
+      rSort:.dbmaint.part.read[hh;`date;2026.02.01;`t1;`time`sym`px;get .Q.dd[hsym `$hh;`hsym1]];
+      rmHit:.dbmaint.table.rm[hh;`partition;`date;`t1];
+      arcSurvived:not ()~key hsym `$hh,"/archive/t1/keep.txt";
+      / flat -> replace as splay -> replace back as flat on same tname
+      fArg:`storage`hdbDir`tname`cols`tipe`hattr`symFile`gz`mode!(`flat;hh;`t1;`time`sym`px;tipeT;hattrLowS;`hsym1;17 1 0;`replace);
+      .dbmaint.table.write[fArg;([]time:enlist 2026.02.01D09:00:00.0;sym:enlist `AAA;px:enlist 1.0)];
+      .dbmaint.table.write[fArg,(enlist `storage)!enlist `splay;([]time:enlist 2026.02.01D09:00:00.0;sym:enlist `BBB;px:enlist 2.0)];
+      isSplayNow:11h=type key .Q.dd[hsym `$hh;`t1];
+      .dbmaint.table.write[fArg;([]time:enlist 2026.02.01D09:00:00.0;sym:enlist `CCC;px:enlist 3.0)];
+      isFlatAgain:(.Q.dd[hsym `$hh;`t1])~key .Q.dd[hsym `$hh;`t1];
+      delete hsym1 from `.;
+      okPd and (1.0 2.0~rSort`px) and (1=count rmHit) and arcSurvived and isSplayNow and isFlatAgain
+      }]
     .qtx.nil
     ]
   .qtx.nil

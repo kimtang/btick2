@@ -25,7 +25,7 @@
     }]
   .qtx.after[{
     .os.hdel .bft.tmp;
-    {if[x in key `.;![`.;();0b;enlist x]]} each `bft_trade`bft_dyn_part`bft_dyn_splay`bft_dyn_flat`bft_scratch`bft_single;
+    {if[x in key `.;![`.;();0b;enlist x]]} each `bft_trade`bft_dyn_part`bft_dyn_splay`bft_dyn_flat`bft_scratch`bft_single`bft_collision_var`bft_zero_p`bft_zero_s`bft_zero_1c;
     if[`devsym in key `.;delete devsym from `.];
     $[(::)~.bft.savedBusSend;.bt.remove `.bus.sendTweet;.bt.addBehaviour[`.bus.sendTweet] .bft.savedBusSend];
     $[(::)~.bft.savedSelfProc;if[`proc in key `.self;delete proc from `.self];.self.proc:.bft.savedSelfProc];
@@ -215,6 +215,53 @@
       (`.bf.table_exists=redefAcc) and (`.bf.cannot_drop_accepted=dropAcc) and (`.bf.not_pending=reAcc) and
       val[`ok] and (`splay=vSplay[`storage]`type) and (0=count vSplay`tick) and (`flat=vFlat[`storage]`type) and
       (3=count addTweets) and (4=count tbls) and (`.bf.dynamic_disabled=disErr)
+      }]
+    .qtx.shouldTrue[`7;"hardening: reserved/collision/column/lock guards, atomic failed redefine, 1-col & zero-static-schema startup with mixed jobs, and writeJson:0b";{
+      / 1. Reserved & invalid table name guards + root variable collision guard
+      resErr1:@[{.bf.define[`select;([]a:0#0j);()!()]};::;{`$x}];
+      resErr2:@[{.bf.define[`date;([]a:0#0j);()!()]};::;{`$x}];
+      resErr3:@[{.bf.define[`devsym;([]a:0#0j);()!()]};::;{`$x}];
+      invNm:@[{.bf.define[`$"123bad";([]a:0#0j);()!()]};::;{`$x}];
+      `bft_collision_var set 42j;
+      colVarErr:@[{.bf.define[`bft_collision_var;([]a:0#0j);()!()]};::;{`$x}];
+      delete bft_collision_var from `.;
+      / 2. Column name validation (reserved col / partition col collision on partitioned table)
+      partColErr:@[{.bf.define[`bft_single;`column`tipe`storage!("date,val";"df";`partition);()!()]};::;{`$x}];
+      resColErr:@[{.bf.define[`bft_single;`column`tipe`storage!("select,val";"jf";`splay);()!()]};::;{`$x}];
+      / 3. Failed redefine leaves existing pending table intact; open job locks redefine/drop/accept
+      .bf.define[`bft_single;([]id:0#0j);enlist[`storage]!enlist `splay];
+      badRedef:@[{.bf.define[`bft_single;`column`tipe!("id";"jj");()!()]};::;{`$x}];
+      stillIntact:(enlist[`id]~.bf.c`bft_single) and `pending=.bf.tstatus`bft_single;
+      jl:.bf.register[`bft_single;`;`replace];
+      lockRedef:@[{.bf.define[`bft_single;([]id:0#0j);()!()]};::;{`$x}];
+      lockDrop:@[{.bf.drop[`bft_single;()!()]};::;{`$x}];
+      lockAcc:@[{.bf.accept `bft_single};::;{`$x}];
+      .bf.reject[jl`jobId;"unlock"];
+      / 4. Single-column table push, commit, and accept with writeJson:0b
+      j1c:.bf.register[`bft_single;`;`replace];
+      .bf.push[j1c`jobId;([]id:10 20 30j)];
+      c1c:.bf.commit j1c`jobId;
+      a1c:.bf.accept `tname`writeJson!(`bft_single;0b);
+      / 5. Zero-static-schema startup (like research env) + mixed partition & splay jobs in same .bf.jobs
+      .bt.action[`.bf.init] `proc0`schema!(.bft.proc0;0#.bft.schema);
+      zSum0:.bf.summary[];
+      zTbls0:.bf.tables[];
+      .bf.define[`bft_zero_p;([]time:0#0Np;sym:`$();px:0#0f);enlist[`storage]!enlist `partition];
+      .bf.define[`bft_zero_s;([]id:`$();val:0#0f);enlist[`storage]!enlist `splay];
+      jzp:.bf.register[`bft_zero_p;2025.03.01;`replace];
+      .bf.push[jzp`jobId;([]time:enlist 2025.03.01D09:00:00.0;sym:enlist `A;px:enlist 1.0)];
+      .bf.commit jzp`jobId;
+      jzs:.bf.register[`bft_zero_s;`;`replace];
+      .bf.push[jzs`jobId;([]id:enlist `x1;val:enlist 2.0)];
+      .bf.commit jzs`jobId;
+      mixedJobsCnt:count .bf.status[];
+      (`.bf.reserved_name=resErr1) and (`.bf.reserved_name=resErr2) and (`.bf.reserved_name=resErr3) and
+      (`.bf.invalid_table_name=invNm) and (`.bf.name_collision=colVarErr) and
+      (`.bf.invalid_schema=partColErr) and (`.bf.invalid_schema=resColErr) and
+      (`.bf.invalid_schema=badRedef) and stillIntact and
+      (`.bf.table_locked=lockRedef) and (`.bf.table_locked=lockDrop) and (`.bf.table_locked=lockAcc) and
+      (3=c1c`rows) and (`accepted=a1c`status) and (""~a1c`schemaFile) and
+      (0=count zSum0`tables) and (0=count zTbls0) and (2=mixedJobsCnt)
       }]
     .qtx.nil
     ]

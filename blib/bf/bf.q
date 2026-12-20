@@ -149,13 +149,23 @@ d).bf.tables
  j
  }
 
+.bf.reservedNames:.Q.res,`date`month`year`int`sym`upd`ipd`i`x`y`z
+
 .bf.normTname:{[tn]
  if[10h=type tn;tn:`$tn];
  if[(not -11h=type tn) or null tn;'`.bf.invalid_table_name];
  s:string tn;
  if[(0=count s) or not (first s) in .Q.a,.Q.A;'`.bf.invalid_table_name];
  if[not all s in .Q.a,.Q.A,.Q.n,"_";'`.bf.invalid_table_name];
+ if[(tn in .bf.reservedNames) or tn=.bf.symFile;'`.bf.reserved_name];
  tn
+ }
+
+.bf.validIdent:{[sym0]
+ if[(not -11h=type sym0) or null sym0;:0b];
+ s:string sym0;
+ if[(0=count s) or not (first s) in .Q.a,.Q.A;:0b];
+ (all s in .Q.a,.Q.A,.Q.n,"_") and not sym0 in .Q.res
  }
 
 .bf.normRoute:{[mode;val]
@@ -203,6 +213,7 @@ d).bf.tables
       '`.bf.invalid_schema];
  cs:cs where not null cs;
  if[(0=count cs) or (count cs)<>count distinct cs;'`.bf.invalid_schema];
+ if[not all .bf.validIdent each cs;'`.bf.invalid_schema];
  tRaw:m0`tipe;
  tp:$[10h=type tRaw;tRaw; -10h=type tRaw;enlist tRaw; -11h=type tRaw;string tRaw; '`.bf.invalid_schema];
  if[(count cs)<>count tp;'`.bf.invalid_schema];
@@ -211,6 +222,7 @@ d).bf.tables
  if[99h=type stRaw;if[`type in key stRaw;stRaw:stRaw`type]];
  if[10h=type stRaw;stRaw:`$stRaw];
  if[(not -11h=type stRaw) or not stRaw in `partition`splay`flat;'`.bf.invalid_storage];
+ if[(stRaw=`partition) and .bf.partition in cs;'`.bf.invalid_schema];
  ra:$[`rattr in key m0;m0`rattr;"*"^(`sym`time!"gs") cs];
  if[-10h=type ra;ra:enlist ra];
  if[(not 10h=type ra) or ((count cs)<>count ra) or not all ra in "*sgpu";'`.bf.invalid_schema];
@@ -249,6 +261,21 @@ d).bf.tables
  "\n" sv (enlist 1#"{"),body,(enlist 1#"}"),(enlist "")
  }
 
+.bf.upsertSchema:{[row]
+ tn:row`tname;
+ keep:select from .bf.schemas where not tname=tn;
+ r:cols[.bf.schemas]#row;
+ if[0=count keep;
+  .bf.schemas:enlist r;
+  :()
+  ];
+ .bf.schemas:flip cols[keep]!{[c;col;v]
+  if[(0h=type col) or 98h=type col;:1_({x,enlist y}/[enlist (::);col]),enlist v];
+  if[(neg type col)<>type v;:1_({x,enlist y}/[enlist (::);col]),enlist v];
+  col,v
+  }'[cols keep;value flip keep;value r];
+ }
+
 .bf.define:{[tn;schemaOrSample;opts]
  if[0=count .bf.hdb;'`.bf.not_initialized];
  if[not .bf.allowDynamic;'`.bf.dynamic_disabled];
@@ -257,9 +284,9 @@ d).bf.tables
   if[not `pending=.bf.tstatus tn;'`.bf.table_exists];
   if[0<count select from .bf.jobs where tname=tn, status=`open;'`.bf.table_locked];
   ];
+ if[(not tn in key .bf.t) and tn in key `.;'`.bf.name_collision];
  row:.bf.inferSchema[tn;schemaOrSample;opts];
- delete from `.bf.schemas where tname=tn;
- `.bf.schemas insert cols[.bf.schemas]#enlist row;
+ .bf.upsertSchema row;
  .bf.tstatus[tn]:`pending;
  .bf.sfile[tn]:"";
  .bf.rebuildMeta[];
@@ -319,14 +346,13 @@ d).bf.drop
  sfile:"";
  if[writeJson;
   if[0=count sdir;'`.bf.no_schema_dir];
-  .dbmaint.mkdir sdir;
+  jStr:.bf.formatSchemaJson row;
+  if[not @[{.j.k x; 1b};jStr;{0b}];'`.bf.schema_write_failed];
   sfile:.self.normPath[sdir],"/",string[tn],".json";
   tmpF:hsym `$sfile,".tmp";
   dstF:hsym `$sfile;
-  jStr:.bf.formatSchemaJson row;
-  tmpF 1: "x"$jStr;
-  dstF 1: "x"$jStr;
-  @[hdel;tmpF;{()}];
+  wok:@[{[sd;tf;df;js] .dbmaint.mkdir sd; tf 1: "x"$js; df 1: "x"$js; @[hdel;tf;{()}]; 1b}[sdir;tmpF;dstF;];jStr;{[tf;e] @[hdel;tf;{()}]; 0b}[tmpF;]];
+  if[not wok;'`.bf.schema_write_failed];
   ];
  .bf.tstatus[tn]:`accepted;
  .bf.sfile[tn]:sfile;

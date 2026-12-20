@@ -42,13 +42,13 @@ ipd:{[tname;data]}
  luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
  env0:$[(99h=type p0) and `env in key p0;p0`env;`];
  {[p0;luid0;env0;r]
+  if[not 99h=type r;:()];
+  if[not all `env`tname`column`tipe in key r;:()];
   if[(not null env0) and not env0=r`env;:()];
   if[(not null luid0) and `rdb in key r;
    if[not luid0 in (),r`rdb;:()];
    ];
-  a:cols[.tick.schemas]#enlist r;
-  delete from `.tick.schemas where env=r`env,tname=r`tname;
-  `.tick.schemas insert a;
+  .tick.schemas:.tick.upsertSchema[.tick.schemas;r];
   .tick.c:exec tname!column from .tick.schemas;
   .tick.t:exec tname!tname from .tick.schemas;
   .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
@@ -122,9 +122,17 @@ ipd:{[tname;data]}
 
 .bt.add[`.hopen.pc;`.tick.pc]{[zw] update hdl:0ni,sub:0b from `.tick.con where zw = hdl; }
 
-.bt.addIff[`.tick.eod]{[payload] if[not `con in key `.tick;:0b]; payload:raze payload; payload[`uid] in .tick.con`uid }
+.bt.addIff[`.tick.eod]{[payload]
+ if[not `con in key `.tick;:0b];
+ p:$[99h=type payload;payload;98h=type payload;first payload;raze payload];
+ if[98h=type p;p:first p];
+ if[not 99h=type p;:0b];
+ if[not `uid in key p;:0b];
+ p[`uid] in .tick.con`uid
+ }
 .bt.add[`;`.tick.eod]{[payload]
- payload:raze payload;
+ payload:$[99h=type payload;payload;98h=type payload;first payload;raze payload];
+ if[98h=type payload;payload:first payload];
  tnames:exec tname from .tick.schemas where payload[`luid] in/:tick;
  {delete from x}@'tnames;
  }

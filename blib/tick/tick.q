@@ -56,3 +56,18 @@ d).tick.addCols
 d).tick.unwrapSchemas
  Normalize a direct schema dict/table or bus tweet payload into a list/table of schema records
  q) .tick.unwrapSchemas `topic`payload!(`.tick.add.schema;enlist `env`tname!(`dev;`quote))
+
+.tick.upsertSchema:{[tbl;r]
+ keep:select from tbl where not (env=r`env) and tname=r`tname;
+ row:cols[tbl]#r;
+ if[0=count keep;:enlist row];
+ flip cols[keep]!{[c;col;v]
+  if[(0h=type col) or 98h=type col;:1_({x,enlist y}/[enlist (::);col]),enlist v];
+  if[(neg type col)<>type v;:1_({x,enlist y}/[enlist (::);col]),enlist v];
+  col,v
+  }'[cols keep;value flip keep;value row]
+ }
+
+d).tick.upsertSchema
+ Safely upsert a schema record dict into a .tick.schemas table even when storage/upd columns contain heterogeneous dicts
+ q) .tick.upsertSchema[.tick.schemas;row]
