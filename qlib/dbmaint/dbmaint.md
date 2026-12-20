@@ -24,6 +24,10 @@
 | `.dbmaint.part.path` | `[hdbDir;ptype;val;tname]` | Build `:<hdbDir>/<dirName>/<tname>` path. |
 | `.dbmaint.part.read` | `[hdbDir;ptype;val;tname;cs;symVec]` | Read partition columns into memory with safe un-enumeration & copy. |
 | `.dbmaint.part.write` | `[arg;tbl]` | Write (`replace` or `append`) a generic HDB partition with sorting, enumeration, compression, optional archive, and `.Q.chk`. |
+| `.dbmaint.table.splayWrite` | `[arg;tbl]` | Write (`replace` or `append`) an unpartitioned splayed table at `<hdbDir>/<tname>/` with sorting, enumeration, compression, and optional archive. |
+| `.dbmaint.table.flatWrite` | `[arg;tbl]` | Write (`replace` or `append`) an unpartitioned flat table file at `<hdbDir>/<tname>` with sorting, enumeration, compression, and optional archive. |
+| `.dbmaint.table.write` | `[arg;tbl]` | Unified HDB writer dispatching on `arg`storage` (`` `partition ``, `` `splay ``, or `` `flat ``). |
+| `.dbmaint.table.rm` | `[hdbDir;storage;ptype;tname]` | Remove on-disk HDB artifacts for a single table across `partition` (all partition dirs, ignoring splayed tables), `splay`, or `flat`. |
 
 ### File Helpers
 

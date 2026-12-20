@@ -19,6 +19,7 @@ upd0:{[i;tname;data]
 ipd:{[tname;data]}
 
 .bt.add[`.action.init;`.tick.init.schemas]{[proc0;schema;process]
+ .tick.proc:proc0;
  s0:select from schema where (.Q.dd . proc0`env`proc) in/:replay;
  s1:select env,tname,tick from s0;
  s2:update tick:{[env0;x] first (x where .Q.dd[env0;`tick] = x),x}[proc0`env]@'tick from s1;
@@ -32,14 +33,42 @@ ipd:{[tname;data]}
  .tick.t:exec tname!tname from .tick.schemas;
  .tick.tipe:2!ungroup select tname,column,tipe from .tick.schemas;
  .tick.hattr:2!ungroup select tname,column,hattr from .tick.schemas;
+ .tick.storage:exec tname!({$[99h=type x;$[`type in key x;x`type;`partition];10h=type x;`$x;(-11h=type x) and x in `partition`splay`flat;x;`partition]} each storage) from .tick.schemas;
  .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
  .tick.a:exec tname!rattr from .tick.schemas;
- .bt.execute[{[tname;column;tipe] tname set flip `int xcols update int:`int$() from column!tipe$\:()}]@'.tick.schemas;
+ .bt.execute[{[tname;column;tipe] tname set flip `int xcols update int:`int$() from column!{$[x in "*S";();x$()]} each tipe}]@'.tick.schemas;
  .tick.files:flip`date`file`num`replay!"dsjb"$\:();
  .tick.eod:flip`date`staging`tname`saved!"dssb"$\:();
  .tick.symFile:`$.bt.print["%env%sym"] proc0;
  .tick.osymFile:`$.bt.print["o%env%sym"] proc0;
  .tick
+ }
+
+.bt.add[`;`.tick.add.schema]{[allData]
+ rows:.tick.unwrapSchemas allData;
+ if[0=count rows;:()];
+ p0:$[`proc in key `.tick;.tick.proc;$[`proc in key `.self;.self.proc;()!()]];
+ luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
+ env0:$[(99h=type p0) and `env in key p0;p0`env;`];
+ {[luid0;env0;r]
+  if[(not null env0) and not env0=r`env;:()];
+  if[(not null luid0) and `replay in key r;
+   if[not luid0 in (),r`replay;:()];
+   ];
+  a:cols[.tick.schemas]#enlist r;
+  delete from `.tick.schemas where env=r`env,tname=r`tname;
+  `.tick.schemas insert a;
+  if[not (r`tname) in tables[];
+   (r`tname) set flip `int xcols update int:`int$() from r[`column]!{$[x in "*S";();x$()]} each r`tipe;
+   ];
+  }[luid0;env0;] each rows;
+ .tick.c:exec tname!column from .tick.schemas;
+ .tick.t:exec tname!tname from .tick.schemas;
+ .tick.tipe:2!ungroup select tname,column,tipe from .tick.schemas;
+ .tick.hattr:2!ungroup select tname,column,hattr from .tick.schemas;
+ .tick.storage:exec tname!({$[99h=type x;$[`type in key x;x`type;`partition];10h=type x;`$x;(-11h=type x) and x in `partition`splay`flat;x;`partition]} each storage) from .tick.schemas;
+ .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
+ .tick.a:exec tname!rattr from .tick.schemas;
  }
 
 .bt.add[`.tick.init.schemas;`.tick.init.hdb]{[allData]
@@ -135,9 +164,10 @@ ipd:{[tname;data]}
  tbl:flip cs!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[stSym;row`staging] each cs;
  hdbDir:.bt.print["%dataDir%/%env%/hdb"] .self.proc;
  arcDir:.bt.print["%dataDir%/%env%/archive"] .self.proc;
- wMode:$[`date=.tick.partition;`replace;`append];
- wArg:`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(hdbDir;.tick.partition;dt;t;cs;.tick.tipe;.tick.hattr;.tick.symFile;.tick.zd;wMode;arcDir;0b);
- .dbmaint.part.write[wArg;tbl];
+ st:$[`storage in key `.tick;$[t in key .tick.storage;.tick.storage t;`partition];`partition];
+ wMode:$[(st=`partition) and `date=.tick.partition;`replace;`append];
+ wArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(st;hdbDir;.tick.partition;dt;t;cs;.tick.tipe;.tick.hattr;.tick.symFile;.tick.zd;wMode;arcDir;0b);
+ .dbmaint.table.write[wArg;tbl];
  }
 
 .bt.addIff[`.tick.send.replay.eod]{ if[not `eod in key `.tick;:0b]; 0=count select from .tick.eod where not saved }

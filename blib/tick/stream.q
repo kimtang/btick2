@@ -7,6 +7,7 @@ d)lib %btick2%/blib/tick/stream.q
 
 .bt.add[`.action.init;`.tick.init.schemas]{[proc0;schema]
  .tick.eodTime:23:59:59.999;
+ .tick.proc:proc0;
  s:select from schema where (.Q.dd . proc0`env`proc) in/:tick;
  .tick.schemas:s;
  .tick.c:exec tname!column from .tick.schemas;
@@ -16,9 +17,20 @@ d)lib %btick2%/blib/tick/stream.q
  }
 
 .bt.add[`;`.tick.add.schema]{[allData]
- a:cols[.tick.schemas]#enlist allData;
- delete from `.tick.schemas where env=allData`env,tname=allData`tname;
- `.tick.schemas insert a;
+ rows:.tick.unwrapSchemas allData;
+ if[0=count rows;:()];
+ p0:$[`proc in key `.tick;.tick.proc;$[`proc in key `.self;.self.proc;()!()]];
+ luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
+ env0:$[(99h=type p0) and `env in key p0;p0`env;`];
+ {[luid0;env0;r]
+  if[(not null env0) and not env0=r`env;:()];
+  if[(not null luid0) and `tick in key r;
+   if[not luid0 in (),r`tick;:()];
+   ];
+  a:cols[.tick.schemas]#enlist r;
+  delete from `.tick.schemas where env=r`env,tname=r`tname;
+  `.tick.schemas insert a;
+  }[luid0;env0;] each rows;
  .tick.c:exec tname!column from .tick.schemas;
  .tick.t:exec tname from .tick.schemas;
  if[`addTime in cols .tick.schemas;.tick.a:exec tname!addTime from .tick.schemas];

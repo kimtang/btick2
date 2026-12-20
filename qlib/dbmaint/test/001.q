@@ -213,6 +213,44 @@
       (2=c1) and (3=c2) and (`2026.12 in key hsym `$mhdb) and (not ()~key mPath) and (`AAPL`GOOG`MSFT~mRead`sym) and
       (2=cy) and (`2026 in key hsym `$yhdb) and (not ()~key yPath) and (`AAPL`GOOG~yRead`sym)
       }]
+    .qtx.shouldTrue[`2;"table.write supports unpartitioned splay & flat (replace/append/enum/hattr) and table.rm cleanly removes each layout";{[tmpRoot]
+      tipeT:2!([]tname:(3#`splay_t),3#`flat_t;column:`sym`val`note`sym`val`note;tipe:"sf*sf*");
+      hattrT:2!([]tname:(3#`splay_t),3#`flat_t;column:`sym`val`note`sym`val`note;hattr:"p**p**");
+      uhdb:tmpRoot,"/uhdb";
+      uarc:tmpRoot,"/uarc";
+      r1:([]sym:`BBB`AAA;val:2.0 1.0;note:("second";"first"));
+      r2:([]sym:enlist `CCC;val:enlist 3.0;note:enlist "third");
+      / unpartitioned splay: replace then append
+      sArg:`storage`hdbDir`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir!(`splay;uhdb;`splay_t;`sym`val`note;tipeT;hattrT;`usym;17 1 0;`replace;uarc);
+      sc1:.dbmaint.table.write[sArg;r1];
+      sc2:.dbmaint.table.write[sArg,(enlist `mode)!enlist `append;r2];
+      sDir:.Q.dd[hsym `$uhdb;`splay_t];
+      sSyms:(get .Q.dd[hsym `$uhdb;`usym]) `long$get .Q.dd[sDir;`sym];
+      sAttr:attr get .Q.dd[sDir;`sym];
+      / unpartitioned flat: replace then append
+      fArg:`storage`hdbDir`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir!(`flat;uhdb;`flat_t;`sym`val`note;tipeT;hattrT;`usym;17 1 0;`replace;uarc);
+      fc1:.dbmaint.table.write[fArg;r1];
+      fc2:.dbmaint.table.write[fArg,(enlist `mode)!enlist `append;r2];
+      fPath:.Q.dd[hsym `$uhdb;`flat_t];
+      fTbl:.dbmaint.table.flatRead[fPath;`sym`val`note;get .Q.dd[hsym `$uhdb;`usym]];
+      fAttr:attr (get fPath)`sym;
+      / partitioned table alongside splay_t/flat_t, then table.rm must only remove target
+      pTipe:2!([]tname:2#`part_t;column:`sym`val;tipe:"sf");
+      pHattr:2!([]tname:2#`part_t;column:`sym`val;hattr:"p*");
+      pArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;uhdb;`date;2026.01.02;`part_t;`sym`val;pTipe;pHattr;`usym;17 1 0;`replace;0b);
+      .dbmaint.table.write[pArg;([]sym:`X`Y;val:1.0 2.0)];
+      .dbmaint.table.write[pArg,(enlist `part)!enlist 2026.01.03;([]sym:enlist `Z;val:enlist 3.0)];
+      rmP:.dbmaint.table.rm[uhdb;`partition;`date;`part_t];
+      splayStillThere:not ()~key sDir;
+      rmS:.dbmaint.table.rm[uhdb;`splay;`date;`splay_t];
+      rmF:.dbmaint.table.rm[uhdb;`flat;`date;`flat_t];
+      badSt:@[{.dbmaint.table.write[enlist[`storage]!enlist `bogus;([]a:1 2)]};::;{`$x}];
+      delete usym from `.;
+      (2=sc1) and (3=sc2) and (`AAA`BBB`CCC~sSyms) and (`p=sAttr) and
+      (2=fc1) and (3=fc2) and (`AAA`BBB`CCC~fTbl`sym) and (("first";"second";"third")~fTbl`note) and (`p=fAttr) and
+      (2=count rmP) and splayStillThere and (1=count rmS) and (()~key sDir) and (1=count rmF) and (()~key fPath) and
+      (`.dbmaint.invalid_storage=badSt)
+      }]
     .qtx.nil
     ]
   .qtx.nil

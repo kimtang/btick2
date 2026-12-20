@@ -31,7 +31,7 @@
     if[`l in key `.tick;@[hclose;.tick.l;{()}]];
     delete from `.bt.tme where null runAt, fnc=`.bt.action, ({[a] @[{x 0};a;`]} each arg) like ".tick.*";
     .os.hdel .tkt.tmp;
-    if[`tkt_trade in key `.;delete tkt_trade from `.];
+    {if[x in key `.;![`.;();0b;enlist x]]} each `tkt_trade`tkt_quote`tkt_bus_tbl`tkt_other_env`tkt_splay_tbl;
     $[(::)~.tkt.savedSelfProc;if[`proc in key `.self;delete proc from `.self];.self.proc:.tkt.savedSelfProc];
     $[(::)~.tkt.savedSelfProcess;if[`process in key `.self;delete process from `.self];.self.process:.tkt.savedSelfProcess];
     $[(::)~.tkt.savedSelfSchema;if[`schema in key `.self;delete schema from `.self];.self.schema:.tkt.savedSelfSchema];
@@ -72,6 +72,7 @@
       clearedDead:all null exec hdl from .tick.gw.con where role=`rdb;
       / select validation & unenum on keyed table + nested enum list
       invPart:@[{.tick.gw.select[`tkt_trade;0nd;.z.D]};::;{`$x}];
+      unpartEmpty:()~.tick.gw.select[`tkt_trade;`;`];
       revRange:()~.tick.gw.select[`tkt_trade;.z.D+1;.z.D];
       .tick.gw.partition:`month;
       revMonth:()~.tick.gw.select[`tkt_trade;2026.12m;2026.01m];
@@ -82,7 +83,7 @@
       uTbl:.tick.gw.unenum 1!([]k:`x`y;s:`tkt_dom?`A`B;sl:(`tkt_dom?`A`C;`tkt_dom?enlist `B));
       delete tkt_dom from `.;
       (3=count s) and (all `rdb`hdb in exec role from s) and (10 20 10i~picks) and emptyPick and (3=count rot) and
-      (`.tick.gw.unavailable=staleErr) and clearedDead and (`.tick.gw.invalid_partition=invPart) and revRange and revMonth and revYear and
+      (`.tick.gw.unavailable=staleErr) and clearedDead and (`.tick.gw.invalid_partition=invPart) and unpartEmpty and revRange and revMonth and revYear and
       (11h=type uTbl`s) and (`A`B~uTbl`s) and (`A`C~first uTbl`sl)
       }]
     .qtx.nil
@@ -173,6 +174,40 @@
       okBatchEnv:iffFn ([]env:`prod`dev);
       (.tick.hdbDir like "*/dev/hdb") and (`dev=.tick.env) and (`dev.replay in .tick.replay) and
       (0j=hs`reloadCnt) and okBadTbl and okWrongEnv and okRightEnv and okBatchEnv
+      }]
+    .qtx.shouldTrue[`3;"bus .tick.add.schema propagates cleanly to tick.stream, tick.sub (RDB), and tick.replay with env/routing filters";{
+      baseRow:first .tkt.schema;
+      busRow:baseRow,`tname`column`tipe`rattr`hattr!(`tkt_bus_tbl;`time`sym`score;"psf";"sg*";"Sp*");
+      splayRow:baseRow,`tname`column`tipe`rattr`hattr`storage!(`tkt_splay_tbl;`sym`val;"sf";"g*";"p*";`type`mode!`splay`auto);
+      wrongEnvRow:baseRow,`env`tname!(`prod;`tkt_other_env);
+      busMsg:`topic`payload!(`.tick.add.schema;(busRow;splayRow;wrongEnvRow));
+      / unwrapSchemas handles bus batch payload
+      unw:.tick.unwrapSchemas busMsg;
+      / 1. tick.stream
+      .import.module`tick.stream;
+      pTick:first select from .tkt.process where proc=`tick;
+      .self.proc:pTick; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema!(pTick;.tkt.schema);
+      .bt.action[`.tick.add.schema] busMsg;
+      okStream:(`tkt_bus_tbl in .tick.t) and (`tkt_splay_tbl in .tick.t) and (not `tkt_other_env in .tick.t) and (`time`sym`score~.tick.c`tkt_bus_tbl);
+      @[hclose;.tick.l;{()}]; .tick.l:0ni;
+      / 2. tick.sub (RDB): exact columns (no bogus date col), upd works immediately
+      .import.module`tick.sub;
+      pRdb:first select from .tkt.process where proc=`rdb;
+      .self.proc:pRdb; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRdb;.tkt.schema;.tkt.process);
+      .bt.action[`.tick.add.schema] busMsg;
+      upd[`tkt_bus_tbl;([]time:enlist .z.P;sym:enlist `AAPL;score:enlist 9.5)];
+      okSub:(`tkt_bus_tbl in tables[]) and (`time`sym`score~cols get `tkt_bus_tbl) and (1=count get `tkt_bus_tbl) and (not `tkt_other_env in key .tick.t);
+      / 3. tick.replay: int-prefixed staging table + storage type tracked
+      delete tkt_bus_tbl, tkt_splay_tbl from `.;
+      .import.module`tick.replay;
+      pRep:first select from .tkt.process where proc=`replay;
+      .self.proc:pRep; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRep;.tkt.schema;.tkt.process);
+      .bt.action[`.tick.add.schema] busMsg;
+      okRep:(`tkt_bus_tbl in tables[]) and (`int`time`sym`score~cols get `tkt_bus_tbl) and (`splay=.tick.storage`tkt_splay_tbl) and (not `tkt_other_env in key .tick.t);
+      (3=count unw) and okStream and okSub and okRep
       }]
     .qtx.nil
     ]

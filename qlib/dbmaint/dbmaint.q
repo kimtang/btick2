@@ -421,6 +421,34 @@ d).dbmaint.part.read
  Read an on-disk HDB partition into memory (un-enumerating s/S columns and copying out of mmap for safe Windows rewrites)
  q) .dbmaint.part.read[":data/hdb";`month;2026.12m;`trade;`time`sym`price;`AAPL`GOOG]
 
+.dbmaint.part.sortIdx:{[tbl;s]
+ pCols:exec column from s where hattr="p";
+ sCols:exec column from s where hattr="S";
+ $[0=count tbl;til 0;
+   1=count pCols;[a:tbl first pCols; b:$[1=count sCols;tbl first sCols;a]; exec ind from `a`b xasc update ind:i from ([]a;b)];
+   1=count sCols;iasc tbl first sCols;
+   til count tbl]
+ }
+
+.dbmaint.part.enumVal:{[symFile;tp;d]
+ if[tp="s";
+  if[(20h<=type d) and type[d]<77h;d:value d];
+  :symFile?d
+  ];
+ if[tp="S";
+  :{[sf;x] sf?$[(20h<=type x) and type[x]<77h;value x;x]}[symFile]@'d
+  ];
+ d
+ }
+
+.dbmaint.part.archiveSym:{[arg;tag;symFile]
+ if[`archiveDir in key arg;
+  if[0<count arg`archiveDir;
+   (.Q.dd[.dbmaint.carg arg`archiveDir;(tag;symFile)]) set get symFile;
+   ];
+  ];
+ }
+
 .dbmaint.part.write:{[arg;tbl]
  hdbDir:.dbmaint.carg arg`hdbDir;
  ptype:$[`ptype in key arg;arg`ptype;`date];
@@ -441,32 +469,16 @@ d).dbmaint.part.read
  s:select tname:tn,column:cs from ([]i:til count cs);
  s:s lj arg`tipe;
  s:s lj arg`hattr;
- pCols:exec column from s where hattr="p";
- sCols:exec column from s where hattr="S";
- iorder:$[0=count tbl;til 0;
-   1=count pCols;[a:tbl first pCols; b:$[1=count sCols;tbl first sCols;a]; exec ind from `a`b xasc update ind:i from ([]a;b)];
-   1=count sCols;iasc tbl first sCols;
-   til count tbl];
+ iorder:.dbmaint.part.sortIdx[tbl;s];
  {[hdbDir;pdirSym;tn;tbl;iorder;symFile;gz;o]
   dest:.Q.dd[hdbDir;(pdirSym;tn;o`column)];
-  d:(tbl o`column) iorder;
-  if[o[`tipe]="s";
-   if[(20h<=type d) and type[d]<77h;d:value d];
-   d:symFile?d;
-   ];
-  if[o[`tipe]="S";
-   d:{[sf;x] sf?$[(20h<=type x) and type[x]<77h;value x;x]}[symFile]@'d;
-   ];
+  d:.dbmaint.part.enumVal[symFile;o`tipe;(tbl o`column) iorder];
   if[(o[`hattr] in "pg") and 0<count d;d:(`$o`hattr)#d];
   (dest,gz) set d;
   }[hdbDir;pdirSym;tn;tbl;iorder;symFile;gz]@'s;
  .Q.dd[hdbDir;(pdirSym;tn;`.d)] set cs;
  symPath set get symFile;
- if[`archiveDir in key arg;
-  if[0<count arg`archiveDir;
-   (.Q.dd[.dbmaint.carg arg`archiveDir;(pdirSym;symFile)]) set get symFile;
-   ];
-  ];
+ .dbmaint.part.archiveSym[arg;pdirSym;symFile];
  if[$[`runChk in key arg;arg`runChk;1b];@[{.Q.chk x};hdbDir;{()}]];
  count tbl
  }
@@ -474,3 +486,133 @@ d).dbmaint.part.read
 d).dbmaint.part.write
  Write (replace or append) a generic HDB partition (`date/`month/`year/`int) with enumeration, hattr sorting, compression, optional archive, and .Q.chk
  q) .dbmaint.part.write[arg;tbl]
+
+.dbmaint.table.splayWrite:{[arg;tbl]
+ hdbDir:.dbmaint.carg arg`hdbDir;
+ tn:arg`tname;
+ cs:arg`cols;
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ gz:$[`gz in key arg;arg`gz;17 1 0];
+ mode:$[`mode in key arg;arg`mode;`replace];
+ tdir:.Q.dd[hdbDir;tn];
+ symPath:.Q.dd[hdbDir;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ if[(mode=`append) and not ()~key tdir;
+  existing:flip cs!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[symVec;tdir] each cs;
+  tbl:existing,tbl;
+  ];
+ if[(mode=`replace) and not ()~key tdir;
+  k0:key tdir;
+  if[11h=type k0;
+   stale:k0 except cs,`.d;
+   if[0<count stale;{.dbmaint.rm .Q.dd[x;y]}[tdir;] each stale];
+   ];
+  ];
+ symFile set symVec;
+ s:select tname:tn,column:cs from ([]i:til count cs);
+ s:s lj arg`tipe;
+ s:s lj arg`hattr;
+ iorder:.dbmaint.part.sortIdx[tbl;s];
+ {[tdir;tbl;iorder;symFile;gz;o]
+  dest:.Q.dd[tdir;o`column];
+  d:.dbmaint.part.enumVal[symFile;o`tipe;(tbl o`column) iorder];
+  if[(o[`hattr] in "pg") and 0<count d;d:(`$o`hattr)#d];
+  (dest,gz) set d;
+  }[tdir;tbl;iorder;symFile;gz]@'s;
+ .Q.dd[tdir;`.d] set cs;
+ symPath set get symFile;
+ .dbmaint.part.archiveSym[arg;.dbmaint.part.dirName[`date;.z.D];symFile];
+ count tbl
+ }
+
+d).dbmaint.table.splayWrite
+ Write (replace or append) an unpartitioned splayed table directly under <hdbDir>/<tname>/ with enumeration, hattr sorting, compression, and optional sym archive
+ q) .dbmaint.table.splayWrite[arg;tbl]
+
+.dbmaint.table.flatRead:{[tpath;cs;symVec]
+ raw:get tpath;
+ if[99h=type raw;if[98h=type key raw;raw:0!raw]];
+ flip cs!{[symVec;v]
+  $[(20h<=type v) and type[v]<77h;symVec `long$v;
+    (0h=type v) and 0<count v;{$[(20h<=type x) and type[x]<77h;y `long$x;x til count x]}[;symVec] each v;
+    v til count v]
+  }[symVec;] each raw cs
+ }
+
+.dbmaint.table.flatWrite:{[arg;tbl]
+ hdbDir:.dbmaint.carg arg`hdbDir;
+ tn:arg`tname;
+ cs:arg`cols;
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ gz:$[`gz in key arg;arg`gz;17 1 0];
+ mode:$[`mode in key arg;arg`mode;`replace];
+ tpath:.Q.dd[hdbDir;tn];
+ symPath:.Q.dd[hdbDir;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ if[(mode=`append) and tpath~key tpath;
+  existing:.dbmaint.table.flatRead[tpath;cs;symVec];
+  tbl:existing,tbl;
+  ];
+ symFile set symVec;
+ s:select tname:tn,column:cs from ([]i:til count cs);
+ s:s lj arg`tipe;
+ s:s lj arg`hattr;
+ iorder:.dbmaint.part.sortIdx[tbl;s];
+ colVals:{[tbl;iorder;symFile;o]
+  d:.dbmaint.part.enumVal[symFile;o`tipe;(tbl o`column) iorder];
+  if[(o[`hattr] in "pg") and 0<count d;d:(`$o`hattr)#d];
+  d
+  }[tbl;iorder;symFile]@'s;
+ out:flip cs!colVals;
+ (tpath,gz) set out;
+ symPath set get symFile;
+ .dbmaint.part.archiveSym[arg;.dbmaint.part.dirName[`date;.z.D];symFile];
+ count out
+ }
+
+d).dbmaint.table.flatWrite
+ Write (replace or append) an unpartitioned flat table file directly at <hdbDir>/<tname> with enumeration, hattr sorting, compression, and optional sym archive
+ q) .dbmaint.table.flatWrite[arg;tbl]
+
+.dbmaint.table.write:{[arg;tbl]
+ st:$[`storage in key arg;arg`storage;`partition];
+ if[st=`partition;:.dbmaint.part.write[arg;tbl]];
+ if[st=`splay;:.dbmaint.table.splayWrite[arg;tbl]];
+ if[st=`flat;:.dbmaint.table.flatWrite[arg;tbl]];
+ '`.dbmaint.invalid_storage
+ }
+
+d).dbmaint.table.write
+ Unified HDB table writer dispatching to .dbmaint.part.write (`partition), .dbmaint.table.splayWrite (`splay), or .dbmaint.table.flatWrite (`flat)
+ q) .dbmaint.table.write[arg;tbl]
+
+.dbmaint.table.rm:{[hdbDir;storage;ptype;tname]
+ hd:.dbmaint.carg hdbDir;
+ if[()~key hd;:0#`];
+ if[storage in `splay`flat;
+  tp:.Q.dd[hd;tname];
+  if[()~key tp;:0#`];
+  .dbmaint.rm tp;
+  :enlist tp
+  ];
+ if[storage=`partition;
+  ks:key hd;
+  if[not 11h=type ks;:0#`];
+  isPart:{[hd;k]
+   p:.Q.dd[hd;k];
+   ck:key p;
+   (11h=type ck) and not `.d in ck
+   }[hd;] each ks;
+  pdirs:ks where isPart;
+  if[0=count pdirs;:0#`];
+  targets:.Q.dd[hd;] each flip (pdirs;count[pdirs]#tname);
+  hits:targets where not ()~/:key each targets;
+  .dbmaint.rm each hits;
+  :hits
+  ];
+ '`.dbmaint.invalid_storage
+ }
+
+d).dbmaint.table.rm
+ Remove on-disk HDB artifacts for a single table across `partition (all partition dirs), `splay (<hdb>/<tname>/), or `flat (<hdb>/<tname>)
+ q) .dbmaint.table.rm[":data/hdb";`splay;`date;`experiment_ledger]

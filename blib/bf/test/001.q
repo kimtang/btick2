@@ -25,7 +25,7 @@
     }]
   .qtx.after[{
     .os.hdel .bft.tmp;
-    if[`bft_trade in key `.;delete bft_trade from `.];
+    {if[x in key `.;![`.;();0b;enlist x]]} each `bft_trade`bft_dyn_part`bft_dyn_splay`bft_dyn_flat`bft_scratch`bft_single;
     if[`devsym in key `.;delete devsym from `.];
     $[(::)~.bft.savedBusSend;.bt.remove `.bus.sendTweet;.bt.addBehaviour[`.bus.sendTweet] .bft.savedBusSend];
     $[(::)~.bft.savedSelfProc;if[`proc in key `.self;delete proc from `.self];.self.proc:.bft.savedSelfProc];
@@ -143,6 +143,78 @@
       .bf.partition:`date; .bf.jobs:.bf.emptyJobs[];
       (`2025.06=cm1`partDir) and (1=cm1`rows) and (2025.06m=cm2`part) and (2=cm2`rows) and mDirOk and
       (`2025=cy1`partDir) and (2025j=cy1`part) and (1=cy1`rows) and yDirOk
+      }]
+    .qtx.shouldTrue[`6;"dynamic tables: define (dict + sample table + re-define pending), backfill splay/flat/partition, drop (in-mem vs deleteHdb), accept (JSON + .plant.validate + bus), and allowDynamic guard";{
+      .bf.partition:`date; .bf.jobs:.bf.emptyJobs[]; .bft.tweets:();
+      / 1. define from schema dict (partition) + re-define while pending
+      d1:.bf.define[`bft_dyn_part;`column`tipe`storage!("time,sym,val";"psf";`partition);()!()];
+      d1b:.bf.define[`bft_dyn_part;`column`tipe`hattr`storage!("time,sym,val,note";"psf*";"Sp**";`partition);()!()];
+      / cannot re-define or drop static table
+      dupStatic:@[{.bf.define[`bft_trade;`column`tipe!("a";"j");()!()]};::;{`$x}];
+      dropStatic:@[{.bf.drop[`bft_trade;()!()]};::;{`$x}];
+      / 2. define from typed sample kdb+ table (splay with string '*' and nested sym 'S' cols)
+      sampleSplay:([]runId:`r1`r2;ts:2#.z.P;score:1.5 2.5;note:("hello";"world");tags:(`a`b;enlist `c));
+      d2:.bf.define[`bft_dyn_splay;sampleSplay;`storage`hattr`tick`rdb`replay!(`splay;"p****";0#`;0#`;0#`)];
+      / 3. define flat table from empty typed sample
+      sampleFlat:([]k:`$();v:0#0f;label:());
+      d3:.bf.define[`bft_dyn_flat;sampleFlat;`storage`hattr!(`flat;"p**")];
+      / 4. backfill splay (part:`, replace + append + newOnly guard + reject non-null part)
+      badPartSplay:@[{.bf.register[`bft_dyn_splay;2025.01.10;`replace]};::;{`$x}];
+      js1:.bf.register[`bft_dyn_splay;`;`replace];
+      .bf.push[js1`jobId;sampleSplay];
+      cs1:.bf.commit js1`jobId;
+      newOnlySplay:@[{.bf.register[`bft_dyn_splay;`;`newOnly]};::;{`$x}];
+      js2:.bf.register[`bft_dyn_splay;`;`append];
+      .bf.push[js2`jobId;([]runId:enlist `r3;ts:enlist .z.P;score:enlist 3.5;note:enlist "third";tags:enlist `d`e)];
+      cs2:.bf.commit js2`jobId;
+      / 5. backfill flat (part:`, replace + append)
+      jf1:.bf.register[`bft_dyn_flat;`;`replace];
+      .bf.push[jf1`jobId;([]k:`k2`k1;v:20.0 10.0;label:("two";"one"))];
+      cf1:.bf.commit jf1`jobId;
+      jf2:.bf.register[`bft_dyn_flat;`;`append];
+      .bf.push[jf2`jobId;([]k:enlist `k3;v:enlist 30.0;label:enlist "three")];
+      cf2:.bf.commit jf2`jobId;
+      / 6. drop pending table (deleteHdb:0b keeps disk; deleteHdb:1b removes disk + reloads)
+      .bf.define[`bft_scratch;([]sym:`$();px:0#0f);enlist[`storage]!enlist `splay];
+      jsc:.bf.register[`bft_scratch;`;`replace];
+      .bf.push[jsc`jobId;([]sym:enlist `TMP;px:enlist 1.0)];
+      .bf.commit jsc`jobId;
+      scPath:.Q.dd[hsym `$.bf.hdb;`bft_scratch];
+      scBefore:not ()~key scPath;
+      dr:.bf.drop[`bft_scratch;enlist[`deleteHdb]!enlist 1b];
+      scAfter:()~key scPath;
+      / 7. accept writes pretty JSON & broadcasts .tick.add.schema; cannot re-define or drop after accept
+      / write base plant json under .bft.tmp so .plant.load + .plant.validate can round-trip external schemas
+      pFile:hsym `$.bft.tmp,"/plant/bftplant.json";
+      .dbmaint.mkdir .bft.tmp,"/plant";
+      pFile 1: "x"$.j.j .bft.jobj;
+      ac1:.bf.accept `bft_dyn_part;
+      ac2:.bf.accept `bft_dyn_splay;
+      ac3:.bf.accept `bft_dyn_flat;
+      redefAcc:@[{.bf.define[`bft_dyn_splay;x;()!()]};sampleSplay;{`$x}];
+      dropAcc:@[{.bf.drop[`bft_dyn_splay;()!()]};::;{`$x}];
+      reAcc:@[{.bf.accept `bft_dyn_splay};::;{`$x}];
+      / verify .plant.load + .plant.validate round-trips all 3 written external schema JSONs
+      val:.plant.validate `repo`plant`root!(`btick2;`bftplant;`$.bft.tmp);
+      vSplay:first select from val[`schema] where tname=`bft_dyn_splay;
+      vFlat:first select from val[`schema] where tname=`bft_dyn_flat;
+      / verify bus .tick.add.schema tweets emitted
+      addTweets:select from ([]topic:{x`topic} each .bft.tweets;payload:{x`payload} each .bft.tweets) where topic=`.tick.add.schema;
+      / verify .bf.tables[] and allowDynamic:0b guard
+      tbls:.bf.tables[];
+      .bf.allowDynamic:0b;
+      disErr:@[{.bf.define[`bft_single;([]a:0#0j);()!()]};::;{`$x}];
+      .bf.allowDynamic:1b;
+      (`pending=d1`status) and (4=count d1b`column) and (`.bf.table_exists=dupStatic) and (`.bf.cannot_drop_accepted=dropStatic) and
+      ("spf*S"~d2`tipe) and (`splay=d2`storage) and ("sf*"~d3`tipe) and (`flat=d3`storage) and
+      (`.bf.invalid_partition=badPartSplay) and (2=cs1`rows) and (`.bf.partition_exists=newOnlySplay) and (3=cs2`rows) and
+      (2=cf1`rows) and (3=cf2`rows) and
+      scBefore and scAfter and (`dropped=dr`status) and (1=count dr`removed) and
+      (`accepted=ac1`status) and (`accepted=ac2`status) and (`accepted=ac3`status) and
+      (not ()~key hsym `$ac2`schemaFile) and
+      (`.bf.table_exists=redefAcc) and (`.bf.cannot_drop_accepted=dropAcc) and (`.bf.not_pending=reAcc) and
+      val[`ok] and (`splay=vSplay[`storage]`type) and (0=count vSplay`tick) and (`flat=vFlat[`storage]`type) and
+      (3=count addTweets) and (4=count tbls) and (`.bf.dynamic_disabled=disErr)
       }]
     .qtx.nil
     ]

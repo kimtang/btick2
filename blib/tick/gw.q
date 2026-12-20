@@ -106,7 +106,9 @@ d).tick.gw.query
   if[.tick.gw.isAlive h;
    q1:.[{[h;t;pc;sd;ed] h ({[t;pc;sd;ed]
      if[not t in tables[];:()];
-     r:0!?[t;enlist(within;pc;(sd;ed));0b;()];
+     isPart:1b~.Q.qp get t;
+     if[isPart and (null sd) or null ed;:()];
+     r:$[isPart;0!?[t;enlist(within;pc;(sd;ed));0b;()];0!select from t];
      if[0=count r;:r];
      flip cols[r]!{$[(20h<=type x) and type[x]<77h;value x;(0h=type x) and 0<count x;{$[(20h<=type x) and type[x]<77h;value x;x]} each x;x]} each value flip r
      };t;pc;sd;ed)};(h;tname;pcol;sp;ep);{()}];
@@ -117,15 +119,21 @@ d).tick.gw.query
  res
  }
 
+.tick.gw.isBlankPart:{[x] ((::)~x) or (-11h=type x) and null x }
+
 .tick.gw.select:{[tname;startPart;endPart]
  if[10h=type tname;tname:`$tname];
  if[(not -11h=type tname) or null tname;'`.tick.gw.invalid_table];
  pcol:.tick.gw.partition;
- s0:@[{`ok`v!(1b;.dbmaint.part.cast[x;y])}[pcol];startPart;{`ok`v!(0b;`)}];
- e0:@[{`ok`v!(1b;.dbmaint.part.cast[x;y])}[pcol];endPart;{`ok`v!(0b;`)}];
- if[(not s0`ok) or not e0`ok;'`.tick.gw.invalid_partition];
- sp:s0`v; ep:e0`v;
- if[sp>ep;:()];
+ unpart:(.tick.gw.isBlankPart startPart) and .tick.gw.isBlankPart endPart;
+ sp:`; ep:`;
+ if[not unpart;
+  s0:@[{`ok`v!(1b;.dbmaint.part.cast[x;y])}[pcol];startPart;{`ok`v!(0b;`)}];
+  e0:@[{`ok`v!(1b;.dbmaint.part.cast[x;y])}[pcol];endPart;{`ok`v!(0b;`)}];
+  if[(not s0`ok) or not e0`ok;'`.tick.gw.invalid_partition];
+  sp:s0`v; ep:e0`v;
+  if[sp>ep;:()];
+  ];
  hRes:(); rRes:();
  hdbRows:select from .tick.gw.con where role=`hdb, not null hdl;
  if[0<count hdbRows;
@@ -133,13 +141,15 @@ d).tick.gw.query
   ];
  rdbRows:select from .tick.gw.con where role=`rdb, not null hdl;
  cur:.dbmaint.part.today pcol;
- if[(0<count rdbRows) and (not null cur) and cur within (sp;ep);
+ wantRdb:$[unpart;1b;not null cur;cur within (sp;ep);0b];
+ addPcol:$[unpart;0b;98h=type hRes;pcol in cols hRes;1b];
+ if[(0<count rdbRows) and wantRdb;
   hdls:.tick.gw.rotateHdls exec hdl from rdbRows;
   i:0;
   while[(i<count hdls) and not 98h=type rRes;
    h:hdls i;
    if[.tick.gw.isAlive h;
-    q2:.[{[h;t;pc;cv] h ({[t;pc;cv] if[not t in tables[];:()]; (enlist pc) xcols ![0!get t;();0b;(enlist pc)!enlist cv]};t;pc;cv)};(h;tname;pcol;cur);{()}];
+    q2:.[{[h;t;pc;cv;ap] h ({[t;pc;cv;ap] if[not t in tables[];:()]; r:0!get t; $[ap;(enlist pc) xcols ![r;();0b;(enlist pc)!enlist cv];r]};t;pc;cv;ap)};(h;tname;pcol;cur;addPcol);{()}];
     if[98h=type q2;rRes:q2];
     ];
    i+:1;
@@ -156,5 +166,5 @@ d).tick.gw.query
  }
 
 d).tick.gw.select
- Query a table across connected hdb (historical, round-robin with failover) and rdb (today) backends for a generic partition range (`date/`month/`year/`int), un-enumerating hdb symbols and merging results
+ Query a table across connected hdb (historical, round-robin with failover) and rdb (today) backends for a generic partition range (`date/`month/`year/`int) or unpartitioned (`splay/`flat, pass startPart:` and endPart:`), un-enumerating hdb symbols and merging results
  q) .tick.gw.select[`trade;.z.D-1;.z.D]

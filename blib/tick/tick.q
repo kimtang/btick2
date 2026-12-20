@@ -38,3 +38,21 @@ d).tick.addDate
 d).tick.addCols
  Normalize a list, dictionary, or table into a table keyed to .tick.c[tname] columns
  q) .tick.addCols[`trade;(1 2;3 4)]
+
+.tick.unwrapSchemas:{[allData]
+ if[98h=type allData;:allData];
+ if[not 99h=type allData;:()];
+ if[`payload in key allData;
+  p:allData`payload;
+  if[98h=type p;:p];
+  if[99h=type p;:enlist p];
+  if[0h=type p;:raze {[x] $[98h=type x;{x} each x;99h=type x;enlist x;()]} each p];
+  :()
+  ];
+ if[`tname in key allData;:enlist allData];
+ ()
+ }
+
+d).tick.unwrapSchemas
+ Normalize a direct schema dict/table or bus tweet payload into a list/table of schema records
+ q) .tick.unwrapSchemas `topic`payload!(`.tick.add.schema;enlist `env`tname!(`dev;`quote))

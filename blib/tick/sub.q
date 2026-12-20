@@ -17,6 +17,7 @@ upd:{[tname;data]
 ipd:{[tname;data]}
 
 .bt.add[`.action.init;`.tick.init.schemas]{[proc0;schema;process]
+ .tick.proc:proc0;
  s0:select from schema where (.Q.dd . proc0`env`proc) in/:rdb;
  s1:select env,tname,tick from s0;
  s2:update tick:{[env0;x] first (x where .Q.dd[env0;`tick] = x),x}[proc0`env]@'tick from s1;
@@ -27,7 +28,7 @@ ipd:{[tname;data]}
  .tick.t:exec tname!tname from .tick.schemas;
  .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
  .tick.a:exec tname!rattr from .tick.schemas;
- .bt.execute[{[tname;column;tipe] tname set flip column!tipe$\:()}]@'.tick.schemas;
+ .bt.execute[{[tname;column;tipe] tname set flip column!{$[x in "*S";();x$()]} each tipe}]@'.tick.schemas;
  }
 
 .bt.add[`.tick.init.schemas;`.tick.init.con]{
@@ -35,26 +36,56 @@ ipd:{[tname;data]}
  }
 
 .bt.add[`;`.tick.add.schema]{[allData]
- a:cols[.tick.schemas]#enlist allData;
- delete from `.tick.schemas where env=allData`env,tname=allData`tname;
- `.tick.schemas insert a;
- if[not (allData`tname) in tables[];.bt.execute[{[tname;column;tipe] tname set `date xcols update date:.z.D from flip column!tipe$\:()}]@'a];
- tick0:first (tick0 where .Q.dd[allData`env;`tick] = tick0),tick0:allData`tick;
- t:first select uid,luid,env,proc,host:host,user:uid,port,passwd:count[i]#enlist"",hdl:0ni,mode:`add,sub:1b from .tick.process where luid = tick0;
- if[t[`luid] in .tick.con`luid;
-  o:first select from .tick.con where uid = t`uid;
-  con:select env,proc:.self.proc`proc,tname from .tick.schemas where tname=allData`tname;
-  if[not null o`hdl;@[neg o`hdl;(`.bt.action;`.tick.sub;`uid`con!(o`uid;con));{()}]];
-  :()
-  ];
- `.tick.con insert enlist t;
- .bt.action[`.hopen.add]@'enlist`uid`host`port`user`passwd#t;
+ rows:.tick.unwrapSchemas allData;
+ if[0=count rows;:()];
+ p0:$[`proc in key `.tick;.tick.proc;$[`proc in key `.self;.self.proc;()!()]];
+ luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
+ env0:$[(99h=type p0) and `env in key p0;p0`env;`];
+ {[p0;luid0;env0;r]
+  if[(not null env0) and not env0=r`env;:()];
+  if[(not null luid0) and `rdb in key r;
+   if[not luid0 in (),r`rdb;:()];
+   ];
+  a:cols[.tick.schemas]#enlist r;
+  delete from `.tick.schemas where env=r`env,tname=r`tname;
+  `.tick.schemas insert a;
+  .tick.c:exec tname!column from .tick.schemas;
+  .tick.t:exec tname!tname from .tick.schemas;
+  .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
+  .tick.a:exec tname!rattr from .tick.schemas;
+  if[not (r`tname) in tables[];
+   (r`tname) set flip r[`column]!{$[x in "*S";();x$()]} each r`tipe;
+   ];
+  tk:(),r`tick;
+  if[0=count tk;:()];
+  tick0:first (tk where .Q.dd[r`env;`tick] = tk),tk;
+  tm:select uid,luid,env,proc,host:host,user:p0`uid,port,passwd:count[i]#enlist"",hdl:0ni,mode:`add,sub:0b from .tick.process where luid = tick0;
+  if[0=count tm;:()];
+  t:first tm;
+  if[t[`luid] in .tick.con`luid;
+   o:first select from .tick.con where uid = t`uid;
+   con:select env,proc:p0`proc,tname from .tick.schemas where tname=r`tname;
+   if[not null o`hdl;@[neg o`hdl;(`.bt.action;`.tick.sub;`uid`con!(p0`uid;con));{()}]];
+   :()
+   ];
+  `.tick.con insert enlist t;
+  .bt.action[`.hopen.add]@'enlist`uid`host`port`user`passwd#t;
+  }[p0;luid0;env0;] each rows;
  }
 
 .bt.addIff[`.tick.success]{[result] if[not `con in key `.tick;:0b]; 0<count select from result where uid in .tick.con`uid }
 .bt.add[`.hopen.success;`.tick.success]{[result]
  result:select from result where uid in .tick.con`uid;
  .tick.con:.tick.con lj 1!result:select uid,hdl from result;
+ addRows:select from .tick.con where uid in result`uid, mode=`add, not sub, not null hdl;
+ if[0<count addRows;
+  p0:$[`proc in key `.tick;.tick.proc;$[`proc in key `.self;.self.proc;()!()]];
+  {[p0;o]
+   con:select env,proc:p0`proc,tname from .tick.schemas where o[`luid] in/:tick;
+   if[0<count con;@[neg o`hdl;(`.bt.action;`.tick.sub;`uid`con!(p0`uid;con));{()}]];
+   }[p0;] each addRows;
+  update sub:1b from `.tick.con where uid in addRows`uid;
+  ];
  .bt.md[`result] result lj 1!select uid,mode from .tick.con
  }
 

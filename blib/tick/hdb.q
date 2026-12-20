@@ -50,7 +50,19 @@ d).tick.hdb.summary
  if[not `env in key p;:0b];
  .tick.env=p`env
  }
-.bt.add[`;`.hdb.reload]{[allData]}
+.bt.add[`;`.hdb.reload]{[payload]
+ rows:$[98h=type payload;{x} each payload;99h=type payload;enlist payload;0h=type payload;raze {[x] $[98h=type x;{x} each x;99h=type x;enlist x;()]} each payload;()];
+ {[r]
+  if[99h=type r;
+   if[all `env`action`tname in key r;
+    if[(.tick.env=r`env) and `drop=r`action;
+     tn:r`tname;
+     if[(-11h=type tn) and tn in key `.;![`.;();0b;enlist tn]];
+     ];
+    ];
+   ];
+  } each rows;
+ }
 
 .bt.addIff[`.replay.eod]{[payload]
  if[not `replay in key `.tick;:0b];
