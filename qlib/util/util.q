@@ -308,7 +308,7 @@ d).util.sguid0
  tmpFile:.util.genTmpFolder[];
  s:.Q.s2 r:value x;
  if[not 0=type s;s:enlist s];
- (file:hsym`$tmpFile`path) 1: "x"$"\n"sv s;
+ (file:hsym`$tmpFile`path) 1: "x"$"\n"sv {"/ ",x}@'s;
  cmd:.util.clip0[$[.self.os in key .util.clip0;.self.os;"l"]];
  @[system;.bt.print[cmd] tmpFile;{()}];
  hdel file;
