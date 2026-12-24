@@ -5,7 +5,7 @@ d)lib %btick2%/blib/hk/hk.q
 
 .import.require`hk.engine`hopen;
 
-.hk.envSpecs:flip`env`dataDir`hdbDir`tickDir`replayDir`stagingDir!(`$();();();();();())
+.hk.envSpecs:flip`env`clock`dataDir`hdbDir`tickDir`replayDir`stagingDir!(`$();`$();();();();();())
 .hk.customDirs:()
 .hk.history:.hk.eng.emptyEvents[]
 .hk.maxHistory:5000j
@@ -19,7 +19,7 @@ d)lib %btick2%/blib/hk/hk.q
 .hk.compressor:`none
 .hk.requireHdbParity:1b
 .hk.dryRun:0b
-.hk.clock:`local
+.hk.clock:`auto
 .hk.diskWarnPct:15f
 .hk.runCnt:0j
 .hk.lastRun:0np
@@ -76,27 +76,30 @@ d).hk.getHistory
  q) .hk.getHistory 50
 
 .hk.discoverEnvs:{[process;excludeEnvs]
- if[0=count process;:flip`env`dataDir`hdbDir`tickDir`replayDir`stagingDir!(`$();();();();();())];
+ if[0=count process;:flip`env`clock`dataDir`hdbDir`tickDir`replayDir`stagingDir!(`$();`$();();();();();())];
  ex:(),excludeEnvs;
  envs:asc (distinct exec env from process) except ex;
  rows:raze {[process;ev]
   er:select from process where env=ev;
   dd:.hk.eng.stripColon first exec dataDir from er;
   if[0=count dd;:()];
+  eClk:$[`clock in cols er;.hk.eng.toSym[first exec clock from er;`local];`local];
+  if[not eClk in `local`utc;eClk:`local];
   tRows:select from er where `tick.stream in/:lib;
   rRows:select from er where `tick.replay in/:lib;
   tProc:$[0<count tRows;first tRows`proc;`tick];
   rProc:$[0<count rRows;first rRows`proc;`replay];
   base:dd;
-  enlist `env`dataDir`hdbDir`tickDir`replayDir`stagingDir!(
+  enlist `env`clock`dataDir`hdbDir`tickDir`replayDir`stagingDir!(
    ev;
+   eClk;
    base;
    .bt.print["%0/%1/hdb"] (base;ev);
    .bt.print["%0/%1/%2"] (base;ev;tProc);
    .bt.print["%0/%1/%2"] (base;ev;rProc);
    .bt.print["%0/%1/%2/hdb/staging"] (base;ev;rProc))
   }[process;] each envs;
- if[0=count rows;:flip`env`dataDir`hdbDir`tickDir`replayDir`stagingDir!(`$();();();();();())];
+ if[0=count rows;:flip`env`clock`dataDir`hdbDir`tickDir`replayDir`stagingDir!(`$();`$();();();();();())];
  rows
  }
 
@@ -122,8 +125,14 @@ d).hk.getHistory
 
 .hk.plan:{[opts]
  cfg:.hk.effCfg opts;
+ o:$[99h=type opts;opts;()!()];
+ hasOvToday:`today in key o;
+ hasOvClk:(`clock in key o) or not .hk.clock=`auto;
  specs:$[cfg[`env]=`all;.hk.envSpecs;select from .hk.envSpecs where env=cfg`env];
- p1:raze {[cfg;r] .hk.eng.planEnv[r;cfg`today;cfg]}[cfg;] each specs;
+ p1:raze {[cfg;hasOvToday;hasOvClk;r]
+  dt:$[hasOvToday;cfg`today;hasOvClk;cfg`today;r[`clock]=`utc;.z.d;.z.D];
+  .hk.eng.planEnv[r;dt;cfg]
+  }[cfg;hasOvToday;hasOvClk;] each specs;
  if[0=count p1;p1:.hk.eng.emptyPlan[]];
  p2:$[(cfg[`env] in `all`custom) and 0<count .hk.customDirs;
   raze {[cfg;r] .hk.eng.planCustomDir[r;cfg`today;cfg]}[cfg;] each .hk.customDirs;
@@ -205,8 +214,8 @@ d).hk.run
  .hk.compressor:.hk.eng.detectCompressor .hk.compressPref;
  .hk.requireHdbParity:.hk.eng.toBool[getH[hArg;`requireHdbParity;1b];1b];
  .hk.dryRun:.hk.eng.toBool[getH[hArg;`dryRun;0b];0b];
- clk:.hk.eng.toSym[getH[hArg;`clock;`local];`local];
- .hk.clock:$[clk in `local`utc;clk;`local];
+ clk:.hk.eng.toSym[getH[hArg;`clock;`auto];`auto];
+ .hk.clock:$[clk in `auto`local`utc;clk;`auto];
  .hk.diskWarnPct:0f|.hk.eng.toFloat[getH[hArg;`diskWarnPct;15f];15f];
  .hk.eventTable:.hk.eng.toSym[getH[hArg;`eventTable;`hk_event];`hk_event];
  .hk.diskTable:.hk.eng.toSym[getH[hArg;`diskTable;`disk_usage];`disk_usage];

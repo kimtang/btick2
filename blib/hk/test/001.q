@@ -140,7 +140,7 @@
       hist:.hk.getHistory 10;
       cfgUtc:.hk.effCfg enlist[`clock]!enlist `utc;
       cfgLoc:.hk.effCfg enlist[`clock]!enlist `local;
-      (all `admin`dev in st0`envs) and (`local=st0`clock) and (0<count d0) and (1<=count pl0) and
+      (all `admin`dev in st0`envs) and (`auto=st0`clock) and (0<count d0) and (1<=count pl0) and
       (`utc=cfgUtc`clock) and (.z.d=cfgUtc`today) and (`local=cfgLoc`clock) and (.z.D=cfgLoc`today) and
       upOk and pcOk and pruned and (1<=.hk.runCnt) and (0<count hist) and (0=count .hk.pendingEvents)
       }]

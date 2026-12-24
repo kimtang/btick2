@@ -171,7 +171,7 @@ d).plant.dataDir
 .plant.process:{[arg0]
  pe:.plant.parseEnvs jobj:arg0`jobj;
  global:pe`global; env0:pe`env0;
- empty:flip`uid`json`repo`plant`env`proc`lib`luid`arg`port`host`partition`dataDir`pm2File`fileDir!(`$();`$();`$();`$();`$();`$();();`$();();0#0j;`$();`$();`$();`$();`$());
+ empty:flip`uid`json`repo`plant`env`proc`lib`luid`arg`port`host`partition`clock`dataDir`pm2File`fileDir!(`$();`$();`$();`$();`$();`$();();`$();();0#0j;`$();`$();`$();`$();`$();`$());
  if[0=count env0;:empty];
  dd:.plant.dataDir jobj;
  dataDir:{[arg;x] key[x]!key[x]{[arg;x;y] (`$.bt.print["%root%/data/%plant%/%env%"] arg,.bt.md[`env]x)^y}[arg]'value x}[arg0] dd;
@@ -194,6 +194,13 @@ d).plant.dataDir
   if[10h=type p;p:`$p];
   if[11h=type p;p:first p];
   $[(-11h=type p) and not null p;p;`date]
+  }[global]@'env from process;
+ process:update clock:{[global;env]
+  g:$[env in key global;global env;()!()];
+  c:$[`clock in key g;g`clock;`local];
+  if[10h=type c;c:`$c];
+  if[11h=type c;c:first c];
+  $[(-11h=type c) and not null c;c;`local]
   }[global]@'env from process;
  process:update dataDir:dataDir env from process;
  process:update pm2File:`$.bt.print[":%dataDir%/pm2/%uid%"]@'process from process;
@@ -265,10 +272,14 @@ d).plant.schema
  if[0<count missingLibs;
   errs,:{.bt.print["unknown library '%0'"] enlist x}@'missingLibs;
   ];
- / partition domain check
+ / partition domain and clock checks
  badPart:select from process where not partition in `date`month`year`int;
  if[0<count badPart;
   errs,:{.bt.print["invalid partition '%partition%' on %luid% (expected: date, month, year, int)"] x}@'badPart;
+  ];
+ badClock:select from process where not clock in `local`utc;
+ if[0<count badClock;
+  errs,:{.bt.print["invalid clock '%clock%' on %luid% (expected: local, utc)"] x}@'badClock;
   ];
  / schema column vs tipe length check & defaults check
  if[0<count schema;

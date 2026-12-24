@@ -118,17 +118,23 @@
           )
         );
       badRes:.plant.validate `repo`plant`root`jobj!(`btick2;`bad;`$.plnt.tmp;badJ);
-      / valid month partition propagates to process and schema storage.partitionCol
+      / valid month partition & utc clock propagate to process and schema storage.partitionCol
       monJ:`global`mon!(
-        enlist[`mon]!enlist `host.s`basePort`partition.s!("localhost";33100;"month");
+        enlist[`mon]!enlist `host.s`basePort`partition.s`clock.s!("localhost";33100;"month";"utc");
         `process`schema!(
           enlist[`hdb]!enlist `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 33101);
           enlist[`trade]!enlist `column`tipe`storage.s!("time,sym,px";"psf";"partition")
           )
         );
       monRes:.plant.validate `repo`plant`root`jobj!(`btick2;`monp;`$.plnt.tmp;monJ);
+      badClkJ:`global`dev!(
+        enlist[`dev]!enlist `host.s`basePort`clock.s!("localhost";33200;"mars");
+        enlist[`process]!enlist enlist[`hdb]!enlist `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 33201)
+        );
+      badClkRes:.plant.validate `repo`plant`root`jobj!(`btick2;`badclkp;`$.plnt.tmp;badClkJ);
       (okRes`ok) and (not badRes`ok) and (4<=count badRes`errors) and
-      (monRes`ok) and (`month~first monRes[`process]`partition) and (`month~(first monRes[`schema]`storage)`partitionCol)
+      (monRes`ok) and (`month~first monRes[`process]`partition) and (`utc~first monRes[`process]`clock) and
+      (`month~(first monRes[`schema]`storage)`partitionCol) and (not badClkRes`ok)
       }]
     .qtx.shouldTrue[`1;"create scaffolds standalone plant, enforces overwrite guard, and creates cFile stubs";{
       r:`$.plnt.tmp;

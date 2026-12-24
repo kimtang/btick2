@@ -43,7 +43,29 @@
     }]
   .qtx.testCase[`tickHelpers;"tick.q addTime, addDate, addCols, summary, and gw"][
     .qtx.shouldTrue[`0;"tick loaded cleanly and summary lists helpers";{[loadResult]
-      (null loadResult`error) and all `addTime`addDate`addCols in .tick.summary[]
+      (null loadResult`error) and all `addTime`addDate`addCols`normClock`resolveClock`todayFor`today`eodScheduleAt in .tick.summary[]
+      }]
+    .qtx.shouldTrue[`0b;"UTC clock helpers (resolveClock, todayFor, eodScheduleAt, dbmaint.part.todayFor) align stream/cdb/gw EOD boundaries cleanly";{
+      pUtc:`clock`arg!(`utc;()!());
+      pArgUtc:`clock`arg!(`local;`tick`x!((enlist[`clock]!enlist "utc");0));
+      pBad:`clock`arg!(`mars;()!());
+      okRes:(`utc=.tick.resolveClock pUtc) and (`utc=.tick.resolveClock pArgUtc) and (`local=.tick.resolveClock pBad);
+      okToday:(.z.d=.tick.todayFor `utc) and (.z.D=.tick.todayFor `local) and
+        (.z.d=.dbmaint.part.todayFor[`date;`utc]) and (.z.D=.dbmaint.part.todayFor[`date;`local]);
+      / Verify eodScheduleAt converts UTC midnight rollover into local .z.P clock using exact (.z.P - .z.p) offset
+      dt:2026.12.24; eodT:23:59:59.999;
+      locSched:.tick.eodScheduleAt[dt;eodT;`local];
+      utcSched:.tick.eodScheduleAt[dt;eodT;`utc];
+      diffNs:abs ("j"$utcSched - locSched) - ("j"$.z.P - .z.p);
+      okSched:(locSched=("p"$dt)+"n"$eodT) and diffNs < 1000000000j;
+      / Verify gw.init picks up env UTC clock
+      .import.module`tick.gw;
+      pGw:first select from .tkt.process where proc=`hdb1;
+      pGw[`clock]:`utc;
+      .bt.action[`.tick.gw.init] `process`proc0!(.tkt.process;pGw);
+      okGw:`utc=.tick.gw.clock;
+      .tick.gw.clock:`local; .tick.clock:`local;
+      okRes and okToday and okSched and okGw
       }]
     .qtx.shouldTrue[`1;"addTime and addDate handle list, table, and dict";{
       t:([]sym:`a`b;px:1 2f);

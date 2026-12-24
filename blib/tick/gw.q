@@ -8,6 +8,7 @@ d)lib %btick2%/blib/tick/gw.q
 .tick.gw.con:1!flip`uid`luid`role`host`port`user`passwd`hdl!(`$();`$();`$();`$();0#0j;`$();();0#0ni)
 .tick.gw.rr:0j
 .tick.gw.partition:`date
+.tick.gw.clock:`local
 
 .tick.gw.summary:{ .tick.gw.con }
 
@@ -25,6 +26,7 @@ d).tick.gw.summary
  .tick.gw.rr:0j;
  .tick.gw.partition:$[`partition in key proc0;proc0`partition;`date];
  if[not .dbmaint.part.valid .tick.gw.partition;.tick.gw.partition:`date];
+ .tick.gw.clock:.tick.resolveClock proc0;
  if[0<count .tick.gw.con;.hopen.add@'0!select uid,host,port,user,passwd from .tick.gw.con];
  .bt.md[`gw] .tick.gw.con
  }
@@ -241,7 +243,8 @@ d).tick.gw.normWhere
   if[(pc=`date) and (0<count hp) and cdbPart in hp;:`ok`used`date`tbl!(1b;0b;cdbDt;())];
   cList:wc;
   / Overlap handling with live RDB for today's date
-  if[ri[`ok] and ri[`hasT] and cdbDt=.z.D;
+  cdbToday:$[`cdb in key `.tick;$[`today in key .tick.cdb;.tick.cdb.today[];$[`today in key c;c`today;.z.D]];$[`today in key c;c`today;.z.D]];
+  if[ri[`ok] and ri[`hasT] and cdbDt=cdbToday;
    if[not ri`trimmed;:`ok`used`date`tbl!(1b;0b;cdbDt;())];
    if[(not null ri`minTime) and `time in cols get t;
     cList:cList,enlist (<;`time;ri`minTime);
@@ -330,7 +333,7 @@ d).tick.gw.normWhere
  / 2. RDB tier (atomic watermark + filtered rows)
  rInfo:`ok`hasT`trimmed`minTime`tbl!(0b;0b;0b;0np;());
  rdbRows:select from .tick.gw.con where role=`rdb, not null hdl;
- cur:.dbmaint.part.today pcol;
+ cur:.dbmaint.part.todayFor[pcol;.tick.gw.clock];
  wantRdb:$[unpart;1b;not null cur;cur within (sp;ep);0b];
  if[(0<count rdbRows) and wantRdb;
   rCtx:`tname`pcol`curPart`addPcol`wc`cols!(tname;pcol;cur;addPcol;wClauses;projCols);
@@ -341,7 +344,7 @@ d).tick.gw.normWhere
  cRes:();
  cdbRows:select from .tick.gw.con where role=`cdb, not null hdl;
  if[(0<count cdbRows) and not pcol=`int;
-  cCtx:`tname`pcol`sp`ep`unpart`hdbParts`rdbMeta`wc`cols`incInt`addPcol!(tname;pcol;sp;ep;unpart;hInfo`parts;`ok`hasT`trimmed`minTime#rInfo;wClauses;projCols;incInt;addPcol);
+  cCtx:`tname`pcol`sp`ep`unpart`hdbParts`rdbMeta`wc`cols`incInt`addPcol`today!(tname;pcol;sp;ep;unpart;hInfo`parts;`ok`hasT`trimmed`minTime#rInfo;wClauses;projCols;incInt;addPcol;.tick.todayFor .tick.gw.clock);
   cInfo:.tick.gw.cdbExec[.tick.gw.rotateHdls exec hdl from cdbRows;cCtx];
   if[cInfo`used;cRes:cInfo`tbl];
   ];

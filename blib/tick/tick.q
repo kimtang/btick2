@@ -5,11 +5,57 @@ d)lib %btick2%/blib/tick/tick.q
 
 .import.require`dbmaint;
 
-.tick.summary:{ `addTime`addDate`addCols`unwrapSchemas`unwrapAlters`upsertSchema`applyAlterTbl }
+.tick.clock:`local
+
+.tick.summary:{ `addTime`addDate`addCols`normClock`resolveClock`todayFor`today`eodScheduleAt`unwrapSchemas`unwrapAlters`upsertSchema`applyAlterTbl }
 
 d).tick.summary
  Return the list of core tick helper functions
  q) .tick.summary[]
+
+.tick.normClock:{[c]
+ if[10h=type c;c:`$trim c];
+ if[11h=type c;c:first c];
+ $[(-11h=type c) and c in `local`utc;c;`local]
+ }
+
+d).tick.normClock
+ Normalize a clock specification to `local or `utc (defaulting to `local)
+ q) .tick.normClock `utc
+
+.tick.resolveClock:{[proc0]
+ if[not 99h=type proc0;:`local];
+ aClk:@[{x[`arg;`tick;`clock]};proc0;`];
+ if[10h=type aClk;if[0<count trim aClk;:.tick.normClock aClk]];
+ if[-11h=type aClk;if[not null aClk;:.tick.normClock aClk]];
+ if[`clock in key proc0;:.tick.normClock proc0`clock];
+ `local
+ }
+
+d).tick.resolveClock
+ Resolve partition/EOD clock (`local or `utc) from proc0.arg.tick.clock, falling back to env-level proc0.clock and `local
+ q) .tick.resolveClock .self.proc
+
+.tick.todayFor:{[clk] $[clk=`utc;.z.d;.z.D] }
+
+d).tick.todayFor
+ Return the current date for clock clk (`utc -> .z.d, `local -> .z.D)
+ q) .tick.todayFor `utc
+
+.tick.today:{[] .tick.todayFor .tick.clock }
+
+d).tick.today
+ Return the current date according to .tick.clock (`utc -> .z.d, `local -> .z.D)
+ q) .tick.today[]
+
+.tick.eodScheduleAt:{[dt;eodT;clk]
+ target:("p"$dt)+"n"$eodT;
+ $[clk=`utc;target+(.z.P-.z.p);target]
+ }
+
+d).tick.eodScheduleAt
+ Convert an EOD (date; time) in clock clk (`local or `utc) to the local .z.P timestamp expected by .bt.tme
+ q) .tick.eodScheduleAt[.z.d;23:59:59.999;`utc]
 
 .tick.addTime0:()!()
 .tick.addTime0[0h]:{[data] enlist[.z.p],data }

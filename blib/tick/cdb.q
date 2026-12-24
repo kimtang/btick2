@@ -7,6 +7,7 @@ d)lib %btick2%/blib/tick/cdb.q
 
 .tick.cdb.env:`
 .tick.cdb.partition:`date
+.tick.cdb.clock:`local
 .tick.cdb.stagingRoot:""
 .tick.cdb.origCwd:""
 .tick.cdb.date:0nd
@@ -20,10 +21,13 @@ d)lib %btick2%/blib/tick/cdb.q
 .tick.cdb.pendingDate:0nd
 .tick.cdb.minDate:0nd
 
+.tick.cdb.today:{[] .tick.todayFor .tick.cdb.clock }
+
 .tick.cdb.summary:{[]
- `env`partition`stagingRoot`date`dir`chunks`reloadCnt`lastReload`tables!(
+ `env`partition`clock`stagingRoot`date`dir`chunks`reloadCnt`lastReload`tables!(
   .tick.cdb.env;
   .tick.cdb.partition;
+  .tick.cdb.clock;
   .tick.cdb.stagingRoot;
   .tick.cdb.date;
   .tick.cdb.dir;
@@ -35,11 +39,11 @@ d)lib %btick2%/blib/tick/cdb.q
  }
 
 d).tick.cdb.summary
- Return CDB loader status summary (env, partition, stagingRoot, date, dir, chunks, reloadCnt, lastReload, loaded tables)
+ Return CDB loader status summary (env, partition, clock, stagingRoot, date, dir, chunks, reloadCnt, lastReload, loaded tables)
  q) .tick.cdb.summary[]
 
 .tick.cdb.state:{[]
- `env`partition`date`chunks`tables!(.tick.cdb.env;.tick.cdb.partition;.tick.cdb.date;.tick.cdb.chunks;.tick.cdb.loadedTables)
+ `env`partition`clock`date`chunks`tables!(.tick.cdb.env;.tick.cdb.partition;.tick.cdb.clock;.tick.cdb.date;.tick.cdb.chunks;.tick.cdb.loadedTables)
  }
 
 d).tick.cdb.state
@@ -60,7 +64,7 @@ d).tick.cdb.state
  ds:.tick.cdb.listDates[];
  if[not null .tick.cdb.minDate;ds:ds where ds>=.tick.cdb.minDate];
  if[0=count ds;:0nd];
- le:ds where ds<=.z.D;
+ le:ds where ds<=.tick.cdb.today[];
  $[0<count le;last le;last ds]
  }
 
@@ -141,6 +145,7 @@ d).tick.cdb.reload
  .tick.cdb.env:proc0`env;
  .tick.cdb.partition:$[`partition in key proc0;proc0`partition;`date];
  if[not .dbmaint.part.valid .tick.cdb.partition;.tick.cdb.partition:`date];
+ .tick.cdb.clock:.tick.resolveClock proc0;
  .tick.cdb.origCwd:.tick.cdb.getCwd[];
  repRows:select from process where `tick.replay in/:lib, env=proc0`env;
  .tick.cdb.replay:exec luid from repRows;
@@ -244,12 +249,13 @@ d).tick.cdb.reload
   } each matched;
  maxEod:$[0<count eodDates;max eodDates;0nd];
  / HDB now has yesterday's EOD data: transition CDB off maxEod to pendingDate or today
+ td:.tick.cdb.today[];
  if[(null maxEod) or (null .tick.cdb.date) or .tick.cdb.date <= maxEod;
   nextDt:$[not null .tick.cdb.pendingDate;.tick.cdb.pendingDate;
-           not null maxEod;$[.z.D>maxEod;.z.D;maxEod+1];
-           .z.D];
+           not null maxEod;$[td>maxEod;td;maxEod+1];
+           td];
   if[not null maxEod;.tick.cdb.minDate:maxEod+1];
-  if[(null maxEod) and (not null .tick.cdb.date) and .tick.cdb.date < .z.D;.tick.cdb.minDate:.z.D];
+  if[(null maxEod) and (not null .tick.cdb.date) and .tick.cdb.date < td;.tick.cdb.minDate:td];
   .tick.cdb.pendingDate:0nd;
   .tick.cdb.unload[];
   .tick.cdb.loadDate[nextDt;1b;0#`];

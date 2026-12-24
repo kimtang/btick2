@@ -103,7 +103,12 @@ d)lib %btick2%/blib/tick/stream.q
 .bt.add[`.tick.init.schemas;`.tick.stream.iLogFile]{[proc0]
  if[`l in key `.tick;@[hclose;.tick.l;{()}]];
  delete from `.bt.tme where null runAt, fnc=`.bt.action, ({[a] @[{x 0};a;`]} each arg) in `.tick.stream.cLogFile`.tick.stream.eod;
- .tick.d:.z.D;
+ .tick.clock:.tick.resolveClock proc0;
+ eodO:@[{x[`arg;`tick;`eodTime]};proc0;0nt];
+ if[10h=type eodO;eodO:"T"$eodO];
+ if[(-19h=type eodO) or -16h=type eodO;eodO:"t"$eodO];
+ if[(-19h=type eodO) or (-18h=type eodO) or (-17h=type eodO) or -16h=type eodO;if[not null eodO;.tick.eodTime:"t"$eodO]];
+ .tick.d:.tick.today[];
  folder:`$.bt.print[":%dataDir%/%env%/%proc%"] proc0;
  f:key folder;
  f:$[11h=type f;f;0#`];
@@ -138,7 +143,7 @@ d)lib %btick2%/blib/tick/stream.q
 
 .bt.addOnlyBehaviour[`.tick.stream.cLogFile]`.bus.sendTweet;
 
-.bt.addDelay[`.tick.stream.eod]{`tipe`time!(`at;.tick.d + .tick.eodTime)}
+.bt.addDelay[`.tick.stream.eod]{`tipe`time!(`at;.tick.eodScheduleAt[.tick.d;.tick.eodTime;.tick.clock])}
 .bt.add[`.tick.stream.iLogFile`.tick.stream.eod;`.tick.stream.eod]{[proc0]
  tmp:.tick;
  if[`l in key `.tick;

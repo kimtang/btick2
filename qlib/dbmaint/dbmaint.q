@@ -388,9 +388,18 @@ d).dbmaint.part.dirName
  Format a partition value into its exact on-disk kdb+ HDB directory name (`2026.12.19, `2026.12, `2026, `42)
  q) .dbmaint.part.dirName[`month;2026.12m]
 
-.dbmaint.part.today:{[ptype]
+.dbmaint.part.todayFor:{[ptype;clk]
  if[not .dbmaint.part.valid ptype;'`.dbmaint.part.invalid_type];
- $[ptype=`date;.z.D;ptype=`month;"m"$.z.D;ptype=`year;"j"$`year$.z.D;0nj]
+ d:$[clk=`utc;.z.d;.z.D];
+ $[ptype=`date;d;ptype=`month;"m"$d;ptype=`year;"j"$`year$d;0nj]
+ }
+
+d).dbmaint.part.todayFor
+ Return the current calendar partition value for ptype using clock clk (`local -> .z.D, `utc -> .z.d, or 0nj for `int)
+ q) .dbmaint.part.todayFor[`date;`utc]
+
+.dbmaint.part.today:{[ptype]
+ .dbmaint.part.todayFor[ptype;`local]
  }
 
 d).dbmaint.part.today

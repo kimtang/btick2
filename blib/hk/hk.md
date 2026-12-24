@@ -22,7 +22,7 @@
 | `compress` | `"auto"` | Compression backend: `auto`, `zstd`, `gzip`, `zip`, or `none` |
 | `requireHdbParity` | `true` | Require verified non-empty HDB partition before compressing/pruning |
 | `dryRun` | `false` | Preview actions without modifying or deleting files |
-| `clock` | `"local"` | Date clock for `today` boundary: `local` (`.z.D`) or `utc` (`.z.d`) for UTC-partitioned plants |
+| `clock` | `"auto"` | Date clock for `today` boundary: `auto` (inherits per-env `global.<env>.clock.s`, defaulting to `local`), `local` (`.z.D`), or `utc` (`.z.d`) |
 | `diskWarnPct` | `15.0` | Volume free-space % threshold for `disk_low` warnings |
 | `dirs` | `[]` | Custom directory rules (`name`, `path`, `pattern`, `rawDays`, `archiveDays`, `compress`) |
 
