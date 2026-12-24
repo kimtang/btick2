@@ -10,8 +10,8 @@ d).watch.eng.summary
  q) .watch.eng.summary[]
 
 .watch.eng.emptyRules:{[]
- flip`id`kind`tier`severity`source`table`col`sym`op`limit`windowSec`persistSec`cooldownSec`enabled`action`actionTarget`handler`handlerCmd`checkFn`clock`desc!(
-  `$();`$();`$();`$();`$();`$();`$();`$();`$();0#0f;0#0j;0#0j;0#0j;0#0b;`$();`$();`$();();`$();`$();())
+ flip`id`kind`tier`severity`source`table`col`sym`whereCol`whereIn`excludeSym`op`limit`windowSec`persistSec`cooldownSec`enabled`action`actionTarget`handler`handlerCmd`checkFn`clock`desc!(
+  `$();`$();`$();`$();`$();`$();`$();`$();`$();();();`$();0#0f;0#0j;0#0j;0#0j;0#0b;`$();`$();`$();();`$();`$();())
  }
 
 .watch.eng.emptyStates:{[]
@@ -41,6 +41,15 @@ d).watch.eng.summary
  if[-11h=type x;:$[null x;def;x]];
  if[10h=type x;:$[0=count trim x;def;`$trim x]];
  def
+ }
+
+.watch.eng.toSymList:{[x]
+ if[any x~/:(::;`;"";());:0#`];
+ if[-11h=type x;:$[null x;0#`;enlist x]];
+ if[11h=type x;:x where not null x];
+ if[10h=type x;:(`$trim each "," vs x) except `];
+ if[0h=type x;:raze {[e] .watch.eng.toSymList e} each x];
+ 0#`
  }
 
 .watch.eng.toLong:{[x;def]
@@ -86,11 +95,14 @@ d).watch.eng.summary
   ];
  clk:.watch.eng.toSym[getK[raw;`clock;`local];`local];
  if[not clk in `local`utc;clk:`local];
- enlist `id`kind`tier`severity`source`table`col`sym`op`limit`windowSec`persistSec`cooldownSec`enabled`action`actionTarget`handler`handlerCmd`checkFn`clock`desc!(
+ enlist `id`kind`tier`severity`source`table`col`sym`whereCol`whereIn`excludeSym`op`limit`windowSec`persistSec`cooldownSec`enabled`action`actionTarget`handler`handlerCmd`checkFn`clock`desc!(
   id;kind;tier;sev;src;
   .watch.eng.toSym[getK[raw;`table;`];`];
   .watch.eng.toSym[getK[raw;`col;`];`];
   .watch.eng.toSym[getK[raw;`sym;`];`];
+  .watch.eng.toSym[getK[raw;`whereCol;`];`];
+  .watch.eng.toSymList getK[raw;`whereIn;0#`];
+  .watch.eng.toSymList getK[raw;`excludeSym;0#`];
   op;
   .watch.eng.toFloat[getK[raw;`limit;0f];0f];
   0j|.watch.eng.toLong[getK[raw;`windowSec;300j];300j];

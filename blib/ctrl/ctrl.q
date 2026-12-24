@@ -88,6 +88,9 @@ d).ctrl.getEvents
 .ctrl.execDetached:{[cmd;logFile]
  if[0=count cmd;:0b];
  lf:.self.normPath logFile;
+ if[0<count lf;
+  @[{if[not x~key x; x 0: ()]};hsym `$lf;{}];
+  ];
  if["w"~.self.os;
   inner:$[0<count lf;.bt.print["cmd /c \"%0\" >> \"%1\" 2>&1"] (cmd;lf);.bt.print["cmd /c \"%0\""] enlist cmd];
   esc:ssr[inner;"'";"''"];
@@ -185,7 +188,8 @@ d).ctrl.getEvents
     pid:.ctrl.readPidFile r`pidFile;
     if[(not null pid) and pid in livePids;:`id`pAlive`pPid!(r`id;1b;pid)];
     if[0<count r`procMatch;
-     m:select from allOs where (cmd like "*",r[`procMatch],"*") or name like "*",r[`procMatch],"*";
+     pat:"*",r[`procMatch],"*";
+     m:select from allOs where (cmd like pat) or name like pat;
      if[0<count m;:`id`pAlive`pPid!(r`id;1b;"i"$first m`pid)];
      ];
     `id`pAlive`pPid!(r`id;0b;0Ni)

@@ -75,7 +75,7 @@ d).ctrl.eng.summary
         (`tick.hdb in ls) or proc like "hdb*";36j;
         (`bf in ls) or proc=`backfill;38j;
         (`tick.gw in ls) or proc=`gw;40j;
-        (`ctrl in ls) or (`hk in ls) or (`watch in ls) or proc in `ctrl`hk`watch;45j;
+        (`ctrl in ls) or (`hk in ls) or (`watch in ls) or (`sched in ls) or proc in `ctrl`hk`watch`sched;45j;
         env=`risk;50j;
         60j];
  envOff+role

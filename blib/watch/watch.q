@@ -199,16 +199,18 @@ d).watch.silence
  if[k=`rowCount;
   nowRef:$[rl[`clock]=`utc;.z.p;now];
   cutoff:nowRef - (rl`windowSec)*1000000000j;
-  qFn:{[t;s;cutoff]
+  qFn:{[t;s;cutoff;wc;wi;exS]
    if[not t in tables[];:0j];
    tb:get t;
    if[`time in cols tb;tb:select from tb where time>=cutoff];
    if[(not null s) and `sym in cols tb;tb:select from tb where sym=s];
+   if[(0<count exS) and `sym in cols tb;tb:select from tb where not sym in exS];
+   if[(not null wc) and (0<count wi) and wc in cols tb;tb:tb where (tb wc) in wi];
    count tb
    };
-  cnt:$[rl[`source]=`local;.[qFn;(tbl;rl`sym;cutoff);{0j}];
+  cnt:$[rl[`source]=`local;.[qFn;(tbl;rl`sym;cutoff;rl`whereCol;rl`whereIn;rl`excludeSym);{0j}];
         null .watch.con`rdb;0j;
-        @[.watch.con`rdb;(qFn;tbl;rl`sym;cutoff);{0j}]];
+        @[.watch.con`rdb;(qFn;tbl;rl`sym;cutoff;rl`whereCol;rl`whereIn;rl`excludeSym);{0j}]];
   val:"f"$cnt;
   br:.watch.eng.cmpOp[val;rl`op;rl`limit];
   :`breached`value`detail!(br;val;.bt.print["%0 count=%1 in %2s (op=%3 limit=%4)"] (tbl;cnt;rl`windowSec;rl`op;rl`limit))

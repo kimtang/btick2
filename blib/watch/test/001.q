@@ -130,6 +130,16 @@
       (m2`breached) and (m2[`value] >= 290f) and
       (m3`breached) and (1f=m3`value)
       }]
+    .qtx.shouldTrue[`2;"rowCount supports whereCol/whereIn and excludeSym filters";{
+      `wt1_tbl set ([]time:3#.z.P;sym:`agy_health`hkex_etl`qa_daily;status:`FAILED`FAILED`OK);
+      rFilt:first .watch.eng.normRules enlist `id`kind`source`table`whereCol`whereIn`excludeSym`op`limit`windowSec!(
+        `sf1;`rowCount;`local;`wt1_tbl;`status;`FAILED`TIMEOUT;enlist `agy_health;`ge;1f;300j);
+      rExclOnly:first .watch.eng.normRules enlist `id`kind`source`table`whereCol`whereIn`excludeSym`op`limit`windowSec!(
+        `sf2;`rowCount;`local;`wt1_tbl;`status;`FAILED`TIMEOUT;`agy_health`hkex_etl;`ge;1f;300j);
+      m1:.watch.evalMetric[rFilt;.z.P];
+      m2:.watch.evalMetric[rExclOnly;.z.P];
+      (m1`breached) and (1f=m1`value) and (not m2`breached) and (0f=m2`value)
+      }]
     .qtx.nil
     ]
   .qtx.nil;

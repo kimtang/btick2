@@ -181,6 +181,11 @@
       .ctrl.pollInterval:00:00:00;
       pidOk and upOk and pcOk and (1b~st0`ok) and (0b~unk`ok) and (1<=.ctrl.pollCnt) and (0=count .ctrl.pendingEvents)
       }]
+    .qtx.shouldTrue[`2;"probeAlive handles procMatch fallback without Q-SQL comma type error";{
+      ext0:.ctrl.eng.normExternal enlist `id`kind`env`pidFile`procMatch!(`missing_ext;`scheduled;`research;.ct1.tmp,"/nope.pid";"nonexistent_proc_xyz.exe");
+      pr0:.ctrl.probeAlive ext0;
+      (1=count pr0) and (0b=first pr0`alive) and null first pr0`pid
+      }]
     .qtx.nil
     ]
   .qtx.nil;
