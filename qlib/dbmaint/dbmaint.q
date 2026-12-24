@@ -3,7 +3,7 @@ d)lib %btick2%/qlib/dbmaint/dbmaint.q
  On-disk kdb+ HDB maintenance and Unix-like file helpers (partitioned, splayed, flat, and par.txt saves/sorts plus ls, touch, mkdir, cp, rm, head, tail).
  q) .import.require `dbmaint
 
-.dbmaint.summary:{ `ls`touch`mkdir`rm`cp`head`tail`save`sortOnly`col`table`mem }
+.dbmaint.summary:{ `ls`touch`mkdir`rm`cp`head`tail`save`sortOnly`col`table`mem`defaultZd`hdb }
 
 d).dbmaint.summary
  Return the list of public functions provided by dbmaint
@@ -250,10 +250,10 @@ d).dbmaint.cp
  }
 
 .dbmaint.save:{[arg;data]
- if[not 99h=type arg;:(`dir`tblName`symFile`gz!`:demo1`demoTbl`sym,enlist 17 1 0),.bt.md[`storage]`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time];
+ if[not 99h=type arg;:(`dir`tblName`symFile`gz!`:demo1`demoTbl`sym,enlist .dbmaint.defaultZd[]),.bt.md[`storage]`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time];
  if[not all `dir`tblName`storage in key arg;'`.dbmaint.save.missing_arg];
  if[not arg[`storage;`type] in `partition`splay`flat`par;'`.dbmaint.save.wrong_arg];
- arg:(`symFile`gz!(`sym;17 1 0)),arg;
+ arg:(`symFile`gz!(`sym;.dbmaint.defaultZd[])),arg;
  arg[`dir]:.dbmaint.carg arg`dir;
  .dbmaint[arg[`storage]`type][arg;storage:arg`storage;data]
  }
@@ -263,10 +263,10 @@ d).dbmaint.save
  q) .dbmaint.save[arg] data
 
 .dbmaint.sortOnly:{[arg;data0]
- if[not 99h=type arg;:(`dir`tblName`symFile`gz!`:demo1`demoTbl`sym,enlist 17 1 0),.bt.md[`storage]`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time];
+ if[not 99h=type arg;:(`dir`tblName`symFile`gz!`:demo1`demoTbl`sym,enlist .dbmaint.defaultZd[]),.bt.md[`storage]`type`mode`partitionCol`partAttrCol`sortCol!`partition`auto`date`sym`time];
  if[not all `dir`tblName`storage in key arg;'`.dbmaint.sortOnly.missing_arg];
  if[not arg[`storage;`type] in `partition`splay`flat`par;'`.dbmaint.sortOnly.wrong_arg];
- arg:(`symFile`gz!(`sym;17 1 0)),arg;
+ arg:(`symFile`gz!(`sym;.dbmaint.defaultZd[])),arg;
  arg[`dir]:.dbmaint.carg arg`dir;
  .dbmaint.sort[arg[`storage]`type][arg;storage:arg`storage;data0]
  }
@@ -2282,3 +2282,148 @@ d).dbmaint.col.setAttr
 d).dbmaint.col.reorder
  Reorder columns across all partitions (or splay/flat table)
  q) .dbmaint.col.reorder[arg;`time`sym`price`size]
+
+/ --- Native compression defaults & atomic HDB recompression ---
+
+.dbmaint.cachedZd:0#0j
+
+.dbmaint.parseZd:{[x;def]
+ v:$[10h=type x;"J"$(" " vs ssr[trim x;",";" "]) except enlist"";
+     (type x) in 6 7 8 9h;"j"$x;
+     0h=type x;"j"$raze x;
+     0#0j];
+ if[(3<>count v) or any null v;:def];
+ if[(v[0]<12j) or (v[0]>20j) or (v[1]<0j) or (v[1]>5j) or v[2]<0j;:def];
+ v
+ }
+
+d).dbmaint.parseZd
+ Parse a 3-element kdb+ compression parameter triple (logicalBlockSize, algorithm, zipLevel) with fallback to def
+ q) .dbmaint.parseZd["17 5 1";17 1 0]
+
+.dbmaint.defaultZd:{[]
+ if[3=count .dbmaint.cachedZd;:.dbmaint.cachedZd];
+ p:hsym `$.self.normPath[.self.userTmp],"/dbmaint_zd_probe_",string[.z.i],"_",string "j"$.z.P;
+ ok:@[{[p]
+   (p,17 5 1) set til 256;
+   st:-21!p;
+   @[hdel;p;{}];
+   (99h=type st) and 5i=st`algorithm
+   };p;{[p;e] @[hdel;p;{}]; 0b}[p]];
+ .dbmaint.cachedZd:$[ok;17 5 1;17 1 0];
+ .dbmaint.cachedZd
+ }
+
+d).dbmaint.defaultZd
+ Auto-detect optimal built-in kdb+ compression triple: returns 17 5 1 (zstd level 1) when supported by this kdb+ binary, else falls back to 17 1 0 (qipc)
+ q) .dbmaint.defaultZd[]
+
+.dbmaint.io.physBytes:{[p]
+ p:.dbmaint.carg p;
+ info:@[-21!;p;{()}];
+ if[99h=type info;if[`compressedLength in key info;:"j"$info`compressedLength]];
+ "j"$@[hcount;p;0j]
+ }
+
+d).dbmaint.io.physBytes
+ Return actual physical bytes on disk for file p (compressedLength from -21! if kdb+-compressed, else hcount)
+ q) .dbmaint.io.physBytes `:data/hdb/2026.12.24/trade/time
+
+.dbmaint.io.moveFile:{[src;dst]
+ s:1_string .dbmaint.carg src;
+ d:1_string .dbmaint.carg dst;
+ cmd:$["w"~.self.os;
+  .bt.print["cmd /c move /Y \"%0\" \"%1\" >nul"] (ssr[s;"/";"\\"];ssr[d;"/";"\\"]);
+  .bt.print["mv -f '%0' '%1'"] (ssr[s;"'";"'\\''"];ssr[d;"'";"'\\''"])];
+ .dbmaint.io.retry[{system x; 1b};cmd]
+ }
+
+.dbmaint.hdb.recompress:{[hdbDir;opts]
+ empty:flip`date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(`date$();`$();`$();`$();0#0f;0#0f;0#0f;0#0b;());
+ hd:.dbmaint.carg hdbDir;
+ if[()~key hd;:empty];
+ o:$[99h=type opts;opts;()!()];
+ getO:{[d;k;def] $[k in key d;d k;def]};
+ zd:.dbmaint.parseZd[getO[o;`zd;.dbmaint.defaultZd[]];.dbmaint.defaultZd[]];
+ dryRun:"b"$getO[o;`dryRun;0b];
+ minB:"j"$getO[o;`minBytes;4096j];
+ onlySm:"b"$getO[o;`onlySmaller;1b];
+ fDates:(),getO[o;`dates;0#0Nd];
+ fDates:fDates where not null fDates;
+ fTbls:(),getO[o;`tables;0#`];
+ fTbls:fTbls where not null fTbls;
+ ks:key hd;
+ if[not 11h=type ks;:empty];
+ dParts:ks where .dbmaint.part.isPartDir[`date;] each ks;
+ dVals:"D"$string dParts;
+ if[0<count fDates;
+  keep:dVals in fDates;
+  dParts:dParts where keep;
+  dVals:dVals where keep;
+  ];
+ if[0=count dParts;:empty];
+ ctx:`hd`zd`dryRun`minB`onlySm`fTbls!(hd;zd;dryRun;minB;onlySm;fTbls);
+ rows:raze {[ctx;dp;dv]
+  pDir:.Q.dd[ctx`hd;dp];
+  tKs:key pDir;
+  if[not 11h=type tKs;:()];
+  tKs:tKs where {[pDir;tk] p:.Q.dd[pDir;tk]; (11h=type key p) and `.d in key p}[pDir;] each tKs;
+  if[0<count ctx`fTbls;tKs:tKs inter ctx`fTbls];
+  raze {[ctx;dv;pDir;tn]
+   tDir:.Q.dd[pDir;tn];
+   cKs:(key tDir) except `.d;
+   cKs:cKs where not (string cKs) like "*.recomp.tmp";
+   raze {[ctx;dv;tn;tDir;ck]
+    fp:.Q.dd[tDir;ck];
+    if[not fp~key fp;:()];
+    st:@[-21!;fp;{()}];
+    isComp:(99h=type st) and `compressedLength in key st;
+    origPhys:$[isComp;"j"$st`compressedLength;"j"$@[hcount;fp;0j]];
+    origUncomp:$[isComp;"j"$st`uncompressedLength;origPhys];
+    if[origPhys < ctx`minB;
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_small;origPhys%1048576f;origPhys%1048576f;0f;1b;"below minBytes")
+     ];
+    zd:ctx`zd;
+    if[isComp;
+     if[(st[`algorithm]="i"$zd 1) and (st[`zipLevel]="i"$zd 2) and (st[`logicalBlockSize]="i"$zd 0);
+      :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_same;origPhys%1048576f;origPhys%1048576f;0f;1b;"already target zd")
+      ];
+     ];
+    if[ctx`dryRun;
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`dry_recompress;origPhys%1048576f;origPhys%1048576f;0f;1b;.bt.print["would recompress to %0"] enlist " " sv string zd)
+     ];
+    tmpF:.Q.dd[tDir;`$string[ck],".recomp.tmp"];
+    if[tmpF~key tmpF;@[hdel;tmpF;{}]];
+    cRes:@[{-19!(x;y;"i"$z 0;"i"$z 1;"i"$z 2); `ok`err!(1b;"")}[fp;tmpF;];zd;{[e] `ok`err!(0b;e)}];
+    if[not cRes`ok;
+     if[tmpF~key tmpF;@[hdel;tmpF;{}]];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origPhys%1048576f;origPhys%1048576f;0f;0b;.bt.print["-19! failed: %0"] enlist cRes`err)
+     ];
+    stNew:@[-21!;tmpF;{()}];
+    newComp:(99h=type stNew) and `compressedLength in key stNew;
+    newPhys:$[newComp;"j"$stNew`compressedLength;"j"$@[hcount;tmpF;0j]];
+    newUncomp:$[newComp;"j"$stNew`uncompressedLength;newPhys];
+    if[(not newUncomp=origUncomp) or ((zd[1]>0j) and not newComp);
+     @[hdel;tmpF;{}];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origPhys%1048576f;origPhys%1048576f;0f;0b;"verification mismatch")
+     ];
+    if[(ctx`onlySm) and newPhys >= origPhys;
+     @[hdel;tmpF;{}];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_larger;origPhys%1048576f;origPhys%1048576f;0f;1b;"compressed size not smaller")
+     ];
+    mvOk:@[{.dbmaint.io.moveFile[x;y]; 1b}[tmpF;];fp;{0b}];
+    if[not mvOk;
+     if[tmpF~key tmpF;@[hdel;tmpF;{}]];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origPhys%1048576f;origPhys%1048576f;0f;0b;"swap failed (file locked?)")
+     ];
+    enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`recompress;origPhys%1048576f;newPhys%1048576f;(origPhys-newPhys)%1048576f;1b;.bt.print["zd=%0"] enlist " " sv string zd)
+    }[ctx;dv;tn;tDir;] each cKs
+   }[ctx;dv;pDir;] each tKs
+  }[ctx]'[dParts;dVals];
+ if[0=count rows;:empty];
+ rows
+ }
+
+d).dbmaint.hdb.recompress
+ Atomically recompress date-partitioned HDB columns in-place using native -19! (streaming, constant RAM, preserving attributes & enums) with verification and dryRun support
+ q) .dbmaint.hdb.recompress[":data/hdb";`dates`zd`dryRun!(enlist 2026.12.24;17 5 1;1b)]

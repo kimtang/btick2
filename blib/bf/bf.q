@@ -5,7 +5,7 @@ d)lib %btick2%/blib/bf/bf.q
 
 .import.require`dbmaint;
 
-if[()~key `.bf.zd;.bf.zd:17 1 0];
+if[()~key `.bf.zd;.bf.zd:.dbmaint.defaultZd[]];
 if[()~key `.bf.maxJobs;.bf.maxJobs:10000j];
 
 .bf.emptyJobs:{ flip`jobId`tname`part`partDir`mode`status`rows`hdl`stime`etime`allowEmpty`reason!"js*sssjippb*"$\:() }
@@ -94,6 +94,7 @@ if[()~key `.bf.maxJobs;.bf.maxJobs:10000j];
  bfArg:$[(99h=type pArg) and `bf in key pArg;pArg`bf;()!()];
  .bf.allowDynamic:$[(99h=type bfArg) and `allowDynamic in key bfArg;"b"$bfArg`allowDynamic;1b];
  .bf.allowAlter:$[(99h=type bfArg) and `allowAlter in key bfArg;"b"$bfArg`allowAlter;1b];
+ if[(99h=type bfArg) and `zd in key bfArg;.bf.zd:.dbmaint.parseZd[bfArg`zd;.bf.zd]];
  .bf.schemaDir:.bf.resolveSchemaDir[proc0;bfArg];
  .bf.schemas:select from s0;
  .bf.rebuildMeta[];

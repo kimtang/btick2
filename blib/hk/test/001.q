@@ -144,6 +144,26 @@
       (`utc=cfgUtc`clock) and (.z.d=cfgUtc`today) and (`local=cfgLoc`clock) and (.z.D=cfgLoc`today) and
       upOk and pcOk and pruned and (1<=.hk.runCnt) and (0<count hist) and (0=count .hk.pendingEvents)
       }]
+    .qtx.shouldTrue[`1;"diskReport excludes staging from replay (no double-counting) and onHdbReload ignores backfill + enforces cooldown";{
+      base:.hk1.tmp,"/data";
+      / Place a file in dev/replay/hdb/staging/2026.12.24/0/trade/px and verify replay subdir does NOT double-count it
+      (hsym `$base,"/dev/replay/hdb/staging/2026.12.24/0/trade/") set ([]time:enlist 2026.12.24D00:00:00.000000000;px:enlist 99f);
+      d1:.hk.eng.diskReport[select from .hk.envSpecs where env=`dev;.z.P];
+      repFiles:first exec files from d1 where subdir=`replay;
+      stgFiles:first exec files from d1 where subdir=`staging;
+      / Backfill source reload must be ignored
+      rcBefore:.hk.runCnt;
+      .bt.action[`.hk.onHdbReload] enlist[`payload]!enlist enlist `env`source!(`dev;`backfill);
+      ignOk:rcBefore=.hk.runCnt;
+      / Immediate second replay reload for same env must be debounced by reloadCooldownSec
+      .hk.lastReloadByEnv:(`$())!0#0np;
+      .hk.reloadCooldownSec:300j;
+      .bt.action[`.hk.onHdbReload] enlist[`payload]!enlist enlist `env`source!(`dev;`replay);
+      rc1:.hk.runCnt;
+      .bt.action[`.hk.onHdbReload] enlist[`payload]!enlist enlist `env`source!(`dev;`replay);
+      debOk:(rc1=rcBefore+1j) and rc1=.hk.runCnt;
+      (0j=repFiles) and (0<stgFiles) and ignOk and debOk
+      }]
     .qtx.nil
     ]
   .qtx.nil;

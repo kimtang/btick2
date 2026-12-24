@@ -346,22 +346,40 @@ d).hk.eng.executePlan
  Execute a housekeeping plan table (compress/prune/prune_dir/skip_no_hdb), supporting dryRun mode and returning structured event records
  q) .hk.eng.executePlan[plan;`zip;1b]
 
-.hk.eng.dirUsage:{[dirPath]
+.hk.eng.physBytes:{[h]
+ info:@[-21!;h;{()}];
+ if[99h=type info;if[`compressedLength in key info;:"j"$info`compressedLength]];
+ "j"$@[hcount;h;0j]
+ }
+
+d).hk.eng.physBytes
+ Return actual physical bytes on disk for file handle h (compressedLength via -21! if kdb+-compressed, else hcount)
+ q) .hk.eng.physBytes `:data/hdb/2026.12.24/trade/time
+
+.hk.eng.dirUsageEx:{[dirPath;excludePrefix]
  if[0=count dirPath;:`files`bytes!(0j;0j)];
  p:.self.normPath dirPath;
  h:hsym `$p;
  if[()~key h;:`files`bytes!(0j;0j)];
- if[h~key h;:`files`bytes!(1j;@[hcount;h;0j])];
+ if[h~key h;:`files`bytes!(1j;.hk.eng.physBytes h)];
  tr:@[.os.tree;h;{()}];
  if[(not 98h=type tr) or 0=count tr;:`files`bytes!(0j;0j)];
  fs:exec fullPath from tr where {x~key x}@'fullPath;
+ ex:.self.normPath excludePrefix;
+ if[(0<count ex) and 0<count fs;
+  if[":"=first ex;ex:1_ex];
+  exPfx:$["/"=last ex;ex;ex,"/"];
+  fs:fs where not {[pfx;f] s:1_string f; (s like pfx,"*") or s~(-1_pfx)}[exPfx;] each fs;
+  ];
  if[0=count fs;:`files`bytes!(0j;0j)];
- sz:sum @[hcount;;0j]@'fs;
+ sz:sum .hk.eng.physBytes each fs;
  `files`bytes!(count fs;"j"$sz)
  }
 
+.hk.eng.dirUsage:{[dirPath] .hk.eng.dirUsageEx[dirPath;""] }
+
 d).hk.eng.dirUsage
- Recursively compute file count and total bytes under dirPath
+ Recursively compute file count and total physical bytes under dirPath
  q) .hk.eng.dirUsage "/tmp"
 
 .hk.eng.volFreeInfo:{[path]
@@ -396,10 +414,11 @@ d).hk.eng.volFreeInfo
  rows:raze {[now;r]
   vf:.hk.eng.volFreeInfo r`dataDir;
   subs:`tick`replay`staging`hdb!(r`tickDir;r`replayDir;r`stagingDir;r`hdbDir);
-  raze {[now;ev;vf;subs;k]
-   u:.hk.eng.dirUsage subs k;
+  stg:r`stagingDir;
+  raze {[now;ev;vf;subs;stg;k]
+   u:$[k=`replay;.hk.eng.dirUsageEx[subs k;stg];.hk.eng.dirUsage subs k];
    enlist `time`env`subdir`files`usedMB`freeVolMB`freeVolPct!(now;ev;k;u`files;u[`bytes]%1048576f;vf`freeMB;vf`freePct)
-   }[now;r`env;vf;subs;] each key subs
+   }[now;r`env;vf;subs;stg;] each key subs
   }[now;] each envSpecs;
  if[0=count rows;:.hk.eng.emptyDisk[]];
  rows

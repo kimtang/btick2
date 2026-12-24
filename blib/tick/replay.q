@@ -5,7 +5,7 @@ d)lib %btick2%/blib/tick/replay.q
 
 .import.require`tick`dbmaint;
 
-if[()~key `.tick.zd;.tick.zd:17 1 0];
+if[()~key `.tick.zd;.tick.zd:.dbmaint.defaultZd[]];
 if[()~key `.tick.cleanStagingDays;.tick.cleanStagingDays:0nj];
 
 upd0:{[i;tname;data]
@@ -141,6 +141,8 @@ ipd:{[tname;data]
  .tick.pendingAlters:();
  .tick.curLogDate:0nd;
  .tick.cleanStagingDays:@[{"j"$x[`arg;`tick;`cleanStagingDays]};proc0;0nj];
+ zdArg:@[{x[`arg;`tick;`zd]};proc0;()];
+ if[0<count zdArg;.tick.zd:.dbmaint.parseZd[zdArg;.tick.zd]];
  s0:select from schema where (.Q.dd . proc0`env`proc) in/:replay;
  s1:select env,tname,tick from s0;
  s2:update tick:{[env0;x] first (x where .Q.dd[env0;`tick] = x),x}[proc0`env]@'tick from s1;

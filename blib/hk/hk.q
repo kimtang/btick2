@@ -12,6 +12,9 @@ d)lib %btick2%/blib/hk/hk.q
 .hk.diskTbl:.hk.eng.emptyDisk[]
 .hk.pollInterval:01:00:00
 .hk.runOnHdbReload:1b
+.hk.ignoreReloadSources:enlist `backfill
+.hk.reloadCooldownSec:300j
+.hk.lastReloadByEnv:(`$())!0#0np
 .hk.rawDays:2j
 .hk.archiveDays:14j
 .hk.stagingDays:2j
@@ -207,6 +210,10 @@ d).hk.run
  pi:$[10h=type pi;"V"$pi;-19h=type pi;pi;-16h=type pi;"v"$pi;01:00:00];
  .hk.pollInterval:$[null pi;00:00:00;pi];
  .hk.runOnHdbReload:.hk.eng.toBool[getH[hArg;`runOnHdbReload;1b];1b];
+ ignRaw:getH[hArg;`ignoreReloadSources;enlist `backfill];
+ .hk.ignoreReloadSources:$[10h=type ignRaw;(`$trim each "," vs ignRaw) except `;11h=abs type ignRaw;((),ignRaw) except `;0h=type ignRaw;(`$trim each .hk.eng.toStr each ignRaw) except `;0#`];
+ .hk.reloadCooldownSec:0j|.hk.eng.toLong[getH[hArg;`reloadCooldownSec;300j];300j];
+ .hk.lastReloadByEnv:(`$())!0#0np;
  .hk.rawDays:0j|.hk.eng.toLong[getH[hArg;`rawDays;2j];2j];
  .hk.archiveDays:.hk.rawDays|.hk.eng.toLong[getH[hArg;`archiveDays;14j];14j];
  .hk.stagingDays:0j|.hk.eng.toLong[getH[hArg;`stagingDays;.hk.rawDays];.hk.rawDays];
@@ -272,13 +279,28 @@ if[not `.hdb.reload in exec sym from 0!.bt.repository where mode=`behaviour;
  ];
 .bt.addIff[`.hk.onHdbReload]{[payload] .hk.runOnHdbReload }
 .bt.add[`.hdb.reload;`.hk.onHdbReload]{[payload]
- / Extract env if present in .hdb.reload payload to scope post-EOD cleanup
+ / Extract env & source from .hdb.reload payload, filtering ignored sources (e.g. backfill) and enforcing per-env cooldown
  rows:$[98h=type payload;{x} each payload;99h=type payload;enlist payload;0h=type payload;raze {[x] $[98h=type x;{x} each x;99h=type x;enlist x;()]} each payload;()];
+ if[0<count .hk.ignoreReloadSources;
+  rows:rows where {[ign;r] if[not 99h=type r;:1b]; if[not `source in key r;:1b]; not (.hk.eng.toSym[r`source;`]) in ign}[.hk.ignoreReloadSources;] each rows;
+  if[0=count rows;:()];
+  ];
  envs:distinct raze {[r] $[99h=type r;$[`env in key r;enlist r`env;0#`];0#`]} each rows;
  envs:envs where not null envs;
+ now:.z.P;
+ coolNs:.hk.reloadCooldownSec * 1000000000j;
+ allowEv:{[now;coolNs;ev]
+  if[coolNs<=0j;:1b];
+  if[not ev in key .hk.lastReloadByEnv;:1b];
+  (now - .hk.lastReloadByEnv ev) >= coolNs
+  }[now;coolNs;];
  $[0<count envs;
-  {.hk.run enlist[`env]!enlist x} each envs;
-  .hk.run ()!()];
+  [dueEnvs:envs where allowEv each envs;
+   if[0=count dueEnvs;:()];
+   {[now;ev] .hk.lastReloadByEnv[ev]:now; .hk.run enlist[`env]!enlist ev}[now;] each dueEnvs];
+  if[allowEv `all;
+   .hk.lastReloadByEnv[`all]:now;
+   .hk.run ()!()]];
  }
 .bt.addCatch[`.hk.onHdbReload]{[error]
  .bt.stdOut0[`error;`hk] .bt.print["hk.onHdbReload error: %0"] enlist error;
