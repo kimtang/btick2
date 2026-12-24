@@ -1,7 +1,7 @@
-# `bf` (blib) — Historical HDB Backfill & Dynamic Table Plugin
+# `bf` (blib) â€” Historical HDB Backfill & Dynamic Table Plugin
 
-`bf` (`blib/bf/bf.q`) implements a dedicated plant backfill process that maintains empty schema tables in memory, supports **on-the-fly dynamic table creation** (`define` → backfill → `accept` or `drop`), and exposes an external IPC/API backfill lifecycle (`register` → `push` → `commit` or `reject`). It supports all three HDB storage layouts:
-- **`partition`**: generic kdb+ partition domain configured on the env (`"partition.s": "date" | "month" | "year" | "int"`, default `date`) → `%dataDir%/%env%/hdb/<partDir>/<table>/`.
+`bf` (`blib/bf/bf.q`) implements a dedicated plant backfill process that maintains empty schema tables in memory, supports **on-the-fly dynamic table creation** (`define` â†’ backfill â†’ `accept` or `drop`), and exposes an external IPC/API backfill lifecycle (`register` â†’ `push` â†’ `commit` or `reject`). It supports all three HDB storage layouts:
+- **`partition`**: generic kdb+ partition domain configured on the env (`"partition.s": "date" | "month" | "year" | "int"`, default `date`) â†’ `%dataDir%/%env%/hdb/<partDir>/<table>/`.
 - **`splay`**: unpartitioned splayed table at `%dataDir%/%env%/hdb/<table>/` (pass `` part: ` ``).
 - **`flat`**: unpartitioned flat table file at `%dataDir%/%env%/hdb/<table>` (pass `` part: ` ``).
 
@@ -12,7 +12,7 @@ On commit, `bf` delegates to `.dbmaint.table.write`, clears memory, and publishe
 ## Dynamic Table Lifecycle (`static` / `pending` / `accepted`)
 
 1. **Define (`pending`)**: `.bf.define[tname; schemaOrSample; opts]` validates/infers schema from either a schema dict (`column`, `tipe`, optional `rattr`/`hattr`/`storage`/`tick`/`rdb`/`hdb`/`replay`) or a typed sample/empty kdb+ table (`meta` inference). Re-defining is allowed while `pending` and unlocked; `static` and `accepted` tables are protected.
-2. **Backfill & Inspect**: While `pending`, run `.bf.register` → `.bf.push` → `.bf.commit` across `partition`, `splay`, or `flat` layouts. HDB reloads automatically so you can inspect data before committing to the schema.
+2. **Backfill & Inspect**: While `pending`, run `.bf.register` â†’ `.bf.push` â†’ `.bf.commit` across `partition`, `splay`, or `flat` layouts. HDB reloads automatically so you can inspect data before committing to the schema.
 3. **Accept (`accepted`) or Drop (`dropped`)**:
    - `.bf.accept[tname]` (or dict `` `tname`writeJson`schemaDir!... ``) promotes the table to `accepted`, writes pretty-printed `<schemaDir>/<tname>.json` (auto-loaded on future restarts via `.plant.mergeExtSchemas` and validated by `qpm validate`), and broadcasts `.tick.add.schema` over `bus`.
    - `.bf.drop[tname; opts]` discards a `pending` table from `bf` in-memory (`deleteHdb: 0b` default; `deleteHdb: 1b` also removes its on-disk HDB artifacts and emits `.hdb.reload` with `action: `drop` so `hdb` unloads it).
@@ -90,6 +90,37 @@ h (`.bf.commit; j`jobId)
 h (`.bf.accept; `exp_ledger)   / writes schemas/<env>/exp_ledger.json + broadcasts .tick.add.schema
 ```
 
+---
+
+## Behaviour Graphs
+
+> Reproducible via `q btviz.q -mode blib -lib bf`
+
+### `bf` (nodes=8, edges=5, roots=5, timers=0)
+
+```mermaid
+flowchart TD
+  n0([".action.init"]):::root
+  n1[".bf.init"]:::normal
+  n2[".bf.pc"]:::normal
+  n3([".bf.sendAddSchema"]):::root
+  n4([".bf.sendAlterSchema"]):::root
+  n5([".bf.sendReload"]):::root
+  n6[[".bus.sendTweet"]]:::busSink
+  n7([".hopen.pc"]):::root
+  n0 --> n1
+  n3 -. ".tick.add.schema" .-> n6
+  n4 -. ".tick.alter.schema" .-> n6
+  n5 -. ".hdb.reload" .-> n6
+  n7 --> n2
+  classDef root fill:#e8f1fb,stroke:#2b6cb0,stroke-width:2px,color:#1a365d
+  classDef guarded fill:#fefcbf,stroke:#b7791f,stroke-width:1.5px,color:#744210
+  classDef timer fill:#f3e8ff,stroke:#6b46c1,stroke-width:1.5px,color:#44337a
+  classDef catchNode fill:#e6fffa,stroke:#2c7a7b,stroke-width:1.5px,color:#234e52
+  classDef busSink fill:#edf2f7,stroke:#4a5568,stroke-width:2px,color:#1a202c
+  classDef apiPub fill:#f0fff4,stroke:#2f855a,stroke-dasharray:4 2,color:#22543d
+  classDef normal fill:#ffffff,stroke:#718096,color:#1a202c
+```
 ---
 
 ## Testing

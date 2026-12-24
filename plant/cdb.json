@@ -1,0 +1,83 @@
+{
+  "extends": "base",
+  "global": {
+    "admin": {
+      "basePort": 37000,
+      "host.s": "localhost"
+    }
+  },
+  "admin": {
+    "process": {
+      "rdb": {
+        "lib": "randomSeed,setPort,bus.client,tick.sub,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 4"
+          },
+          "tick": {
+            "trim": {
+              "interval.n": "0D00:05:00",
+              "replayFilter": true,
+              "tables": {
+                "quote": {
+                  "window.n": "0D02:00:00",
+                  "maxRows.j": 5000000
+                }
+              }
+            }
+          }
+        }
+      },
+      "gw": {
+        "lib": "randomSeed,setPort,bus.client,tick.gw,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 6"
+          }
+        }
+      },
+      "backfill": {
+        "lib": "randomSeed,setPort,bus.client,bf,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 7"
+          }
+        }
+      },
+      "hdb": {
+        "lib": "randomSeed,setPort,bus.client,tick.hdb,heartbeat.client,berror.client",
+        "instance": 2,
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 20 + %id%"
+          }
+        }
+      },
+      "cdb": {
+        "lib": "randomSeed,setPort,bus.client,tick.cdb,heartbeat.client,berror.client",
+        "instance": 2,
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 30 + %id%"
+          }
+        }
+      }
+    },
+    "schema": {
+      "trade": {
+        "column": "time,sym,price,size",
+        "tipe": "psfj",
+        "rattr": "sg**",
+        "hattr": "Sp**",
+        "storage.s": "partition"
+      },
+      "quote": {
+        "column": "time,sym,bid,ask,bsize,asize",
+        "tipe": "psffjj",
+        "rattr": "sg****",
+        "hattr": "Sp****",
+        "storage.s": "partition"
+      }
+    }
+  }
+}

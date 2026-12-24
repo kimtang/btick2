@@ -493,7 +493,7 @@ d).dbmaint.part.read
   (dest,gz) set d;
   }[hdbDir;pdirSym;tn;tbl;iorder;symFile;gz]@'s;
  .Q.dd[hdbDir;(pdirSym;tn;`.d)] set cs;
- symPath set get symFile;
+ .dbmaint.io.retry[{[p;v] p set v}[symPath;];get symFile];
  .dbmaint.part.archiveSym[arg;pdirSym;symFile];
  if[$[`runChk in key arg;arg`runChk;1b];@[{.Q.chk x};hdbDir;{()}]];
  count tbl
@@ -593,7 +593,7 @@ d).dbmaint.part.write
   }[ctx;iorder;]@'s;
  iorder:();
  .Q.dd[hdbDir;(pdirSym;tn;`.d)] set cs;
- symPath set get symFile;
+ .dbmaint.io.retry[{[p;v] p set v}[symPath;];get symFile];
  .dbmaint.part.archiveSym[arg;pdirSym;symFile];
  if[$[`runChk in key arg;arg`runChk;1b];@[{.Q.chk x};hdbDir;{()}]];
  .Q.gc[];
@@ -603,6 +603,143 @@ d).dbmaint.part.write
 d).dbmaint.part.writeFromSplay
  Stream-write an HDB partition directly from an on-disk staging splay column-by-column (low-RAM 2-pass stable iasc + per-column .Q.gc[])
  q) .dbmaint.part.writeFromSplay[arg;`:staging/2026.12.23/md_bbo;stSym]
+
+.dbmaint.part.listChunks:{[stageDateDir;tname]
+ sd:.dbmaint.carg stageDateDir;
+ k:key sd;
+ if[not 11h=type k;:0#`];
+ nums:"J"$string k;
+ keep:where (not null nums) and nums>=0j;
+ if[0=count keep;:0#`];
+ ord:iasc nums keep;
+ cands:k keep ord;
+ if[null tname;:cands];
+ cands where {[sd;tn;c] p:.Q.dd[sd;(c;tn)]; (11h=type key p) and `.d in key p}[sd;tname;] each cands
+ }
+
+d).dbmaint.part.listChunks
+ List numerically sorted integer chunk directory names under stageDateDir (optionally filtered to chunks containing tname/.d)
+ q) .dbmaint.part.listChunks[`:staging/2026.12.24;`trade]
+
+.dbmaint.part.readChunksCol:{[srcSym;srcDirs;col]
+ if[0=count srcDirs;:()];
+ vecs:{[symV;d;c] .dbmaint.part.readCol[symV;.Q.dd[d;c]]}[srcSym;;col] each srcDirs;
+ if[1=count vecs;:first vecs];
+ ne:vecs where 0<count each vecs;
+ if[0=count ne;:first vecs];
+ (,/) ne
+ }
+
+.dbmaint.part.readChunks:{[srcDirs;cs;srcSym]
+ dirs:$[-11h=type srcDirs;enlist .dbmaint.carg srcDirs;10h=type srcDirs;enlist .dbmaint.carg srcDirs;.dbmaint.carg each srcDirs];
+ dirs:dirs where {[d] (11h=type key d) and `.d in key d} each dirs;
+ if[0=count dirs;:()];
+ flip cs!{.dbmaint.part.readChunksCol[x;y;z]}[srcSym;dirs;] each cs
+ }
+
+d).dbmaint.part.readChunks
+ Read and concatenate a table across a list of immutable chunk splay directories (un-enumerating against srcSym)
+ q) .dbmaint.part.readChunks[(`:staging/2026.12.24/0/trade;`:staging/2026.12.24/1/trade);`time`sym`price;stSym]
+
+.dbmaint.part.sortKeyChunks:{[srcSym;srcDirs;col]
+ vecs:{[symV;d;c] .dbmaint.part.sortKeyVec[symV;.Q.dd[d;c]]}[srcSym;;col] each srcDirs;
+ if[1=count vecs;:first vecs];
+ ne:vecs where 0<count each vecs;
+ if[0=count ne;:first vecs];
+ (,/) ne
+ }
+
+.dbmaint.part.sortIdxChunks:{[srcDirs;srcSym;s;nRows]
+ if[0=nRows;:0#0j];
+ pCols:exec column from s where hattr="p";
+ sCols:exec column from s where hattr in "sS";
+ if[(1=count pCols) and (1=count sCols) and not (first pCols)=first sCols;
+  b:.dbmaint.part.sortKeyChunks[srcSym;srcDirs;first sCols];
+  ib:iasc b;
+  b:(); .Q.gc[];
+  a:.dbmaint.part.sortKeyChunks[srcSym;srcDirs;first pCols];
+  a2:a ib;
+  a:(); .Q.gc[];
+  ia:iasc a2;
+  a2:(); .Q.gc[];
+  iorder:ib ia;
+  ib:(); ia:(); .Q.gc[];
+  :iorder
+  ];
+ if[1=count pCols;
+  a:.dbmaint.part.sortKeyChunks[srcSym;srcDirs;first pCols];
+  iorder:iasc a;
+  a:(); .Q.gc[];
+  :iorder
+  ];
+ if[1=count sCols;
+  b:.dbmaint.part.sortKeyChunks[srcSym;srcDirs;first sCols];
+  iorder:iasc b;
+  b:(); .Q.gc[];
+  :iorder
+  ];
+ 0#0j
+ }
+
+.dbmaint.part.writeFromChunks:{[arg;srcDirs;srcSym]
+ dirs:$[-11h=type srcDirs;enlist .dbmaint.carg srcDirs;10h=type srcDirs;enlist .dbmaint.carg srcDirs;.dbmaint.carg each srcDirs];
+ dirs:dirs where {[d] (11h=type key d) and `.d in key d} each dirs;
+ if[0=count dirs;:0j];
+ if[1=count dirs;:.dbmaint.part.writeFromSplay[arg;first dirs;srcSym]];
+ hdbDir:.dbmaint.carg arg`hdbDir;
+ ptype:$[`ptype in key arg;arg`ptype;`date];
+ pdirSym:.dbmaint.part.dirName[ptype;arg`part];
+ tn:arg`tname;
+ cs:arg`cols;
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ gz:$[`gz in key arg;arg`gz;17 1 0];
+ mode:$[`mode in key arg;arg`mode;`replace];
+ pdir:.Q.dd[hdbDir;(pdirSym;tn)];
+ if[(mode=`append) and not ()~key pdir;
+  tbl:.dbmaint.part.readChunks[dirs;cs;srcSym];
+  :.dbmaint.part.write[arg;tbl]
+  ];
+ symPath:.Q.dd[hdbDir;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ if[(mode=`replace) and not ()~key pdir;
+  k0:key pdir;
+  if[11h=type k0;
+   stale:k0 except cs,`.d;
+   if[0<count stale;{.dbmaint.rm .Q.dd[x;y]}[pdir;] each stale];
+   ];
+  ];
+ symFile set symVec;
+ s:select tname:tn,column:cs from ([]i:til count cs);
+ s:s lj arg`tipe;
+ s:s lj arg`hattr;
+ nRows:$[0=count cs;0j;sum {[d;c] c0:get .Q.dd[d;c]; n:count c0; c0:(); n}[;first cs] each dirs];
+ .Q.gc[];
+ iorder:.dbmaint.part.sortIdxChunks[dirs;srcSym;s;nRows];
+ needIdx:(0<nRows) and 0<count iorder;
+ ctx:`dirs`srcSym`hdbDir`pdirSym`tn`needIdx`symFile`gz!(dirs;srcSym;hdbDir;pdirSym;tn;needIdx;symFile;gz);
+ {[ctx;iorder;o]
+  dest:.Q.dd[ctx`hdbDir;(ctx`pdirSym;ctx`tn;o`column)];
+  v:.dbmaint.part.readChunksCol[ctx`srcSym;ctx`dirs;o`column];
+  if[ctx`needIdx;v:v iorder];
+  d:.dbmaint.part.enumVal[ctx`symFile;o`tipe;v];
+  v:();
+  if[(o[`hattr] in "pg") and 0<count d;d:(`$o`hattr)#d];
+  (dest,ctx`gz) set d;
+  d:();
+  .Q.gc[];
+  }[ctx;iorder;]@'s;
+ iorder:();
+ .Q.dd[hdbDir;(pdirSym;tn;`.d)] set cs;
+ .dbmaint.io.retry[{[p;v] p set v}[symPath;];get symFile];
+ .dbmaint.part.archiveSym[arg;pdirSym;symFile];
+ if[$[`runChk in key arg;arg`runChk;1b];@[{.Q.chk x};hdbDir;{()}]];
+ .Q.gc[];
+ nRows
+ }
+
+d).dbmaint.part.writeFromChunks
+ Stream-write an HDB partition directly from multiple immutable staging chunk splays column-by-column (low-RAM 2-pass stable iasc + per-column .Q.gc[])
+ q) .dbmaint.part.writeFromChunks[arg;(`:staging/2026.12.24/0/md_bbo;`:staging/2026.12.24/1/md_bbo);stSym]
 
 .dbmaint.table.splayWrite:{[arg;tbl]
  hdbDir:.dbmaint.carg arg`hdbDir;

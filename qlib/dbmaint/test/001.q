@@ -497,6 +497,36 @@
       delete stsym, stsym0, symA, symB from `.;
       (nA=n) and (nB=n) and (tA~tB) and (`p=pAttrB) and (17 1 0i~gzB) and (n0=0j)
       }]
+    .qtx.shouldTrue[`6;"int-partitioned staging chunks: listChunks numeric order, readChunks, and writeFromChunks match part.write bit-for-bit (incl. empty chunk, * and S cols, append mode)";{[tmpRoot]
+      n:180;
+      raw:([]time:2026.12.24D00:00:00.0 + 1000000000j * (n?60); sym:n?`SOL`BTC`ETH`USDC; px:n?100f; note:{ "n_",string x } each til n; tags:{(1+x mod 2)?`a`b`c} each til n);
+      cs:`time`sym`px`note`tags;
+      tTipe:2!([]tname:5#`bbo;column:cs;tipe:"psf*S");
+      tHattr:2!([]tname:5#`bbo;column:cs;hattr:"sp***");
+      stDir:tmpRoot,"/st_chunks/2026.12.24";
+      / Write 3 chunks with non-lexicographic numbers (0, 2, 10) including an empty middle chunk 2
+      wC:`hdbDir`ptype`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(stDir;`int;`bbo;cs;tTipe;tHattr;`csym;17 1 0;`replace;0b);
+      .dbmaint.part.write[wC,(enlist `part)!enlist 0j; 90#raw];
+      .dbmaint.part.write[wC,(enlist `part)!enlist 2j; 0#raw];
+      .dbmaint.part.write[wC,(enlist `part)!enlist 10j; 90_raw];
+      chList:.dbmaint.part.listChunks[stDir;`bbo];
+      stSym:get .Q.dd[hsym `$stDir;`csym];
+      srcDirs:{[sd;c] .Q.dd[hsym `$sd;(c;`bbo)]}[stDir;] each chList;
+      rc:.dbmaint.part.readChunks[srcDirs;cs;stSym];
+      / Compare streaming writeFromChunks vs direct part.write
+      hdbA:tmpRoot,"/hdb_c_mem"; hdbB:tmpRoot,"/hdb_c_stream";
+      wA:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;hdbA;`date;2026.12.24;`bbo;cs;tTipe;tHattr;`symCA;17 1 0;`replace;0b);
+      wB:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;hdbB;`date;2026.12.24;`bbo;cs;tTipe;tHattr;`symCB;17 1 0;`replace;0b);
+      nA:.dbmaint.part.write[wA;raw];
+      nB:.dbmaint.part.writeFromChunks[wB;srcDirs;stSym];
+      tA:.dbmaint.part.read[hdbA;`date;2026.12.24;`bbo;cs;get .Q.dd[hsym `$hdbA;`symCA]];
+      tB:.dbmaint.part.read[hdbB;`date;2026.12.24;`bbo;cs;get .Q.dd[hsym `$hdbB;`symCB]];
+      pAttrB:attr get .Q.dd[hsym `$hdbB;(`2026.12.24;`bbo;`sym)];
+      / Verify append mode on writeFromChunks
+      nApp:.dbmaint.part.writeFromChunks[wB,(enlist `mode)!enlist `append;enlist first srcDirs;stSym];
+      delete csym, symCA, symCB from `.;
+      (`0`2`10~chList) and (n=count rc) and (nA=n) and (nB=n) and (tA~tB) and (`p=pAttrB) and (nApp=270j)
+      }]
     .qtx.nil
     ]
   .qtx.nil

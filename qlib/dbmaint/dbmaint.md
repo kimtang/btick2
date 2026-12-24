@@ -23,7 +23,9 @@
 | `.dbmaint.part.today` | `[ptype]` | Return current calendar partition value for `ptype` (`0nj` for `` `int ``). |
 | `.dbmaint.part.path` | `[hdbDir;ptype;val;tname]` | Build `:<hdbDir>/<dirName>/<tname>` path. |
 | `.dbmaint.part.read` | `[hdbDir;ptype;val;tname;cs;symVec]` | Read partition columns into memory with safe un-enumeration & copy. |
-| `.dbmaint.part.write` | `[arg;tbl]` | Write (`replace` or `append`) a generic HDB partition with sorting, enumeration, compression, optional archive, and `.Q.chk`. |
+| `.dbmaint.part.write` | `[arg;tbl]` | Write (`replace` or `append`) a generic HDB partition with sorting, enumeration, compression, optional archive, Windows retry on `sym`, and `.Q.chk`. |
+| `.dbmaint.part.writeFromSplay` | `[arg;srcDir;srcSym]` | Stream-write an HDB partition directly from a single staging splay column-by-column with low-RAM 2-pass stable `iasc` and per-column `.Q.gc[]`. |
+| `.dbmaint.part.listChunks` / `readChunks` / `writeFromChunks` | `[stageDateDir;tname]` / `[srcDirs;cs;srcSym]` / `[arg;srcDirs;srcSym]` | List numerically sorted immutable `int` staging chunks (`0/`, `1/`, ...), read/concat across chunks, and stream-merge multi-chunk staging into an HDB partition column-by-column with per-column `.Q.gc[]`. |
 | `.dbmaint.table.splayWrite` | `[arg;tbl]` | Write (`replace` or `append`) an unpartitioned splayed table at `<hdbDir>/<tname>/` with sorting, enumeration, compression, and optional archive. |
 | `.dbmaint.table.flatWrite` | `[arg;tbl]` | Write (`replace` or `append`) an unpartitioned flat table file at `<hdbDir>/<tname>` with sorting, enumeration, compression, and optional archive. |
 | `.dbmaint.table.write` | `[arg;tbl]` | Unified HDB writer dispatching on `arg`storage` (`` `partition ``, `` `splay ``, or `` `flat ``). |

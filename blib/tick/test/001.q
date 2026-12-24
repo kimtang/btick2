@@ -12,12 +12,14 @@
     .tkt.jobj:`global`dev!(
       enlist[`dev]!enlist `host.s`basePort!("localhost";"42000");
       `process`schema!(
-        `tick`rdb`replay`hdb1`hdb2!(
+        `tick`rdb`replay`hdb1`hdb2`cdb1`cdb2!(
           `lib`arg!("setPort,tick.stream,tick.hft";enlist[`setPort]!enlist enlist[`port.j]!enlist 42001f);
           `lib`arg!("setPort,tick.sub";enlist[`setPort]!enlist enlist[`port.j]!enlist 42002f);
           `lib`arg!("setPort,tick.replay";enlist[`setPort]!enlist enlist[`port.j]!enlist 42003f);
           `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42004f);
-          `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42005f)
+          `lib`arg!("setPort,tick.hdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42005f);
+          `lib`arg!("setPort,tick.cdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42006f);
+          `lib`arg!("setPort,tick.cdb";enlist[`setPort]!enlist enlist[`port.j]!enlist 42007f)
           );
         enlist[`tkt_trade]!enlist `column`tipe`storage.s!("time,sym,price,size";"psfj";"partition")
         )
@@ -82,9 +84,30 @@
       `tkt_dom set `A`B`C;
       uTbl:.tick.gw.unenum 1!([]k:`x`y;s:`tkt_dom?`A`B;sl:(`tkt_dom?`A`C;`tkt_dom?enlist `B));
       delete tkt_dom from `.;
-      (3=count s) and (all `rdb`hdb in exec role from s) and (10 20 10i~picks) and emptyPick and (3=count rot) and
+      (5=count s) and (all `rdb`cdb`hdb in exec role from s) and (10 20 10i~picks) and emptyPick and (3=count rot) and
       (`.tick.gw.unavailable=staleErr) and clearedDead and (`.tick.gw.invalid_partition=invPart) and unpartEmpty and revRange and revMonth and revYear and
       (11h=type uTbl`s) and (`A`B~uTbl`s) and (`A`C~first uTbl`sl)
+      }]
+    .qtx.shouldTrue[`4;"tick.gw.normWhere handles dict filters, ranges, and functional parse trees; mergeTables merges safely";{
+      w1:.tick.gw.normWhere (enlist `sym)!enlist `AAPL;
+      w2:.tick.gw.normWhere `sym`time!(`AAPL`GOOG;2026.12.24D09:00:00.0 2026.12.24D10:00:00.0);
+      w3:.tick.gw.normWhere (=;`sym;enlist `MSFT);
+      w4:.tick.gw.normWhere enlist (>;`price;100f);
+      w0:.tick.gw.normWhere ()!();
+      badW:@[{.tick.gw.normWhere 42};::;{`$x}];
+      badKeyed:@[{.tick.gw.normWhere 1!([]a:`x`y;b:1 2)};::;{`$x}];
+      badOpts:@[{.tick.gw.selectOpt[`tkt_trade;.z.D;.z.D;42]};::;{`$x}];
+      badCols:@[{.tick.gw.selectOpt[`tkt_trade;.z.D;.z.D;enlist[`cols]!enlist 123]};::;{`$x}];
+      stW:.tick.gw.stripPartWhere[((-1_((within;`date;(.z.D;.z.D));(=;`sym;enlist `AAPL))),enlist (=;`sym;enlist `AAPL));`date];
+      / dead handle cleanup inside hdbExec/rdbExec/cdbExec
+      update hdl:9998i from `.tick.gw.con where role=`cdb;
+      cDead:.tick.gw.cdbExec[enlist 9998i;`tname`pcol`sp`ep`unpart`hdbParts`rdbMeta`wc`cols`incInt`addPcol!(`tkt_trade;`date;.z.D;.z.D;0b;();`ok`hasT`trimmed`minTime!(0b;0b;0b;0np);();0#`;0b;1b)];
+      cdbCleared:all null exec hdl from .tick.gw.con where role=`cdb;
+      m1:.tick.gw.mergeTables (();([]a:1 2;b:10 20);([]a:enlist 3;b:enlist 30));
+      m0:.tick.gw.mergeTables (();0#([]a:1 2);());
+      (1=count w1) and (2=count w2) and ("within"~string first w2 1) and (1=count w3) and (1=count w4) and (0=count w0) and
+      (`.tick.gw.invalid_where=badW) and (`.tick.gw.invalid_where=badKeyed) and (`.tick.gw.invalid_opts=badOpts) and (`.tick.gw.invalid_cols=badCols) and
+      (1=count stW) and (not cDead`ok) and cdbCleared and (3=count m1) and (0=count m0)
       }]
     .qtx.nil
     ]
@@ -199,14 +222,14 @@
       .bt.action[`.tick.add.schema] busMsg;
       upd[`tkt_bus_tbl;([]time:enlist .z.P;sym:enlist `AAPL;score:enlist 9.5)];
       okSub:(`tkt_bus_tbl in tables[]) and (`time`sym`score~cols get `tkt_bus_tbl) and (1=count get `tkt_bus_tbl) and (not `tkt_other_env in key .tick.t);
-      / 3. tick.replay: int-prefixed staging table + storage type tracked
+      / 3. tick.replay: exact schema columns (no physical int col; chunks use int partition dir) + storage type tracked
       delete tkt_bus_tbl, tkt_splay_tbl from `.;
       .import.module`tick.replay;
       pRep:first select from .tkt.process where proc=`replay;
       .self.proc:pRep; .self.process:.tkt.process; .self.schema:.tkt.schema;
       .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRep;.tkt.schema;.tkt.process);
       .bt.action[`.tick.add.schema] busMsg;
-      okRep:(`tkt_bus_tbl in tables[]) and (`int`time`sym`score~cols get `tkt_bus_tbl) and (`splay=.tick.storage`tkt_splay_tbl) and (not `tkt_other_env in key .tick.t);
+      okRep:(`tkt_bus_tbl in tables[]) and (`time`sym`score~cols get `tkt_bus_tbl) and (`splay=.tick.storage`tkt_splay_tbl) and (not `tkt_other_env in key .tick.t);
       (3=count unw) and okStream and okSub and okRep
       }]
     .qtx.shouldTrue[`4;"hardening: zero-static-schema replay onboarding adds tick to .tick.con, malformed .tick.add.schema ignored, and .hdb.reload action=`drop unloads table";{
@@ -286,10 +309,12 @@
       .bt.action[`.tick.replay.loop] ()!();
       .bt.action[`.tick.replay.loop] ()!();
       delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.replay.loop~/:{[a] @[{x 0};a;`]} each arg;
-      stDir:.Q.dd[.tick.hdbPath;(`staging;.z.D;`tkt_trade)];
-      stSym:get .Q.dd[.tick.hdbPath;(`staging;.z.D;.tick.symFile)];
-      stTbl:flip (`int`time`sym`px`size`fee)!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[stSym;stDir;] each `int`time`sym`px`size`fee;
-      okRep:(2=count stTbl) and (150.0 2800.0~stTbl`px) and (10.0 20.5~stTbl`size) and (0.002 0.005~stTbl`fee);
+      stBase:.Q.dd[.tick.hdbPath;(`staging;.z.D)];
+      chList:.dbmaint.part.listChunks[stBase;`tkt_trade];
+      stSym:get .Q.dd[stBase;.tick.symFile];
+      srcDirs:{[sd;c] .Q.dd[sd;(c;`tkt_trade)]}[stBase;] each chList;
+      stTbl:.dbmaint.part.readChunks[srcDirs;`time`sym`px`size`fee;stSym];
+      okRep:(2=count chList) and (2=count stTbl) and (150.0 2800.0~stTbl`px) and (10.0 20.5~stTbl`size) and (0.002 0.005~stTbl`fee);
       / 5. tick.hdb .hdb.reload action=`convertStorage unloads table var cleanly
       .import.module`tick.hdb;
       pHdb:first select from .tkt.process where proc=`hdb1;
@@ -322,6 +347,108 @@
       castRdb:get `tkt_trade;
       okCastRestart:(2=count castRdb) and (50.0 75.5~castRdb`size) and (9h=type castRdb`size);
       (1=count unw) and okStream and okRdbLive and okRdbRestart and okRep and okHdbConv and okCastRestart
+      }]
+    .qtx.shouldTrue[`6;"tick.sub opt-in rolling trim preserves whole-timestamp boundaries, tracks watermarks, filters replay, and resets on EOD";{
+      .import.module`tick.sub;
+      pRdb:first select from .tkt.process where proc=`rdb;
+      pTick:first select from .tkt.process where proc=`tick;
+      trimArg:(enlist `tick)!enlist (enlist `trim)!enlist `interval`replayFilter`tables!("0D00:05:00";1b;(enlist `tkt_trade)!enlist `window`maxRows!("0D02:00:00";3j));
+      pRdbT:@[pRdb;`arg;:;.dbmaint.mem.dmerge[pRdb`arg;trimArg]];
+      .self.proc:pRdbT; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRdbT;.tkt.schema;.tkt.process);
+      delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.rdb.trimLoop~/:{[a] @[{x 0};a;`]} each arg;
+      / Insert 6 rows with a tie at t2 (timestamps t1, t1, t2, t2, t3, t4) and maxRows=3 -> must NOT split t2!
+      t0:.z.p - 0D00:10:00;
+      ts:t0 + 0D00:00:01 * 1 1 2 2 3 4;
+      upd[`tkt_trade;([]time:ts;sym:`A`B`C`D`E`F;price:1 2 3 4 5 6f;size:1 2 3 4 5 6j)];
+      wmBefore:first select from .tick.rdb.watermark[] where tname=`tkt_trade;
+      tr:.tick.rdb.trimTable `tkt_trade;
+      afterTbl:get `tkt_trade;
+      wmAfter:first select from .tick.rdb.watermark[] where tname=`tkt_trade;
+      tsum:.tick.rdb.trimSummary[];
+      / Test replayFilter drops rows older than window and marks trimmed=1b
+      .bt.action[`.tick.eod] .bt.md[`payload] enlist pTick;
+      wmEod:first select from .tick.rdb.watermark[] where tname=`tkt_trade;
+      .tick.replaying:1b;
+      upd[`tkt_trade;([]time:(.z.p - 0D03:00:00;.z.p - 0D00:05:00);sym:`OLD`NEW;price:1 2f;size:1 2j)];
+      .tick.replaying:0b;
+      repTbl:get `tkt_trade;
+      wmRep:first select from .tick.rdb.watermark[] where tname=`tkt_trade;
+      / Hardening: wildcard "*" trim rule + all-same-timestamp table preserved (not emptied/split) + .tick.rdb.trim[]
+      wcArg:(enlist `tick)!enlist (enlist `trim)!enlist `interval`replayFilter`tables!("0D00:00:00";1b;(enlist `$"*")!enlist `window`maxRows!("";2j));
+      pRdbW:@[pRdb;`arg;:;.dbmaint.mem.dmerge[pRdb`arg;wcArg]];
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRdbW;.tkt.schema;.tkt.process);
+      sameT:.z.p;
+      upd[`tkt_trade;([]time:4#sameT;sym:`A`B`C`D;price:1 2 3 4f;size:1 2 3 4j)];
+      trAll:.tick.rdb.trim[];
+      sameKept:4=count get `tkt_trade;
+      (not wmBefore`trimmed) and (6=wmBefore`rows) and (2=count afterTbl) and (`E`F~afterTbl`sym) and
+      (wmAfter`trimmed) and ((ts 4)=wmAfter`minTime) and (4=tr`dropped) and (`interval in key tsum) and
+      (not wmEod`trimmed) and (0=wmEod`rows) and (1=count repTbl) and (enlist[`NEW]~repTbl`sym) and (wmRep`trimmed) and
+      (1=count trAll) and sameKept
+      }]
+    .qtx.shouldTrue[`7;"tick.cdb loads int-partitioned staging, handles .cdb.reload, ignores stale/malformed events, defers next-day during EOD until .hdb.reload, sets minDate, and unloads cleanly; replay.cleanStaging prunes old dates only";{
+      .import.module`tick.cdb;
+      pCdb:first select from .tkt.process where proc=`cdb1;
+      .self.proc:pCdb; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      / Create 2 staging dates (d1 < d2) with chunks + junk file inside chunk 0
+      d0:.z.D - 3; d1:.z.D - 1; d2:.z.D;
+      stRoot:.bt.print["%dataDir%/%env%/replay/hdb/staging"] pCdb;
+      .dbmaint.rm stRoot;
+      cs:`time`sym`price`size;
+      tTipe:2!([]tname:4#`tkt_trade;column:cs;tipe:"psfj");
+      tHattr:2!([]tname:4#`tkt_trade;column:cs;hattr:"Sp**");
+      w0:`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(stRoot,"/",string d0;`int;0j;`tkt_trade;cs;tTipe;tHattr;`devsym;17 1 0;`replace;0b);
+      .dbmaint.part.write[w0;([]time:enlist ("p"$d0)+09:00:00;sym:enlist `OLD;price:enlist 5f;size:enlist 1j)];
+      w1:@[w0;`hdbDir;:;stRoot,"/",string d1];
+      .dbmaint.part.write[w1;([]time:enlist ("p"$d1)+09:00:00;sym:enlist `YEST;price:enlist 10f;size:enlist 1j)];
+      / Init CDB (d0 and d1 exist -> loads d1; unrelated root table must NOT appear in loadedTables or be unloaded!)
+      `tkt_unrelated set ([]x:1 2);
+      pCdbNoPoll:@[pCdb;`arg;:;.dbmaint.mem.dmerge[pCdb`arg;enlist[`tick]!enlist enlist[`pollInterval]!enlist "00:00:00"]];
+      .bt.action[`.tick.cdb.init] `process`proc0`schema!(.tkt.process;pCdbNoPoll;.tkt.schema);
+      s1:.tick.cdb.summary[];
+      cnt1:count select from tkt_trade;
+      noJunk:not `tkt_unrelated in s1`tables;
+      / Hardening: stale older-date .cdb.reload (d0 < d1) & malformed payloads must NOT regress date!
+      .bt.action[`.cdb.reload] .bt.md[`payload] `env`action`date`logNum`tables!(`dev;`flush;d0;0j;enlist `tkt_trade);
+      .bt.action[`.cdb.reload] .bt.md[`payload] (42; enlist[`bogus]!enlist 1);
+      noRegress:d1=.tick.cdb.date;
+      / Write chunk 0 for d2 and send .cdb.reload -> must DEFER (keep d1 loaded until .hdb.reload!)
+      w2:@[w1;`hdbDir;:;stRoot,"/",string d2];
+      .dbmaint.part.write[w2;([]time:enlist ("p"$d2)+09:00:00;sym:enlist `TODAY;price:enlist 20f;size:enlist 2j)];
+      .bt.action[`.cdb.reload] .bt.md[`payload] `env`action`date`logNum`tables!(`dev;`flush;d2;0j;enlist `tkt_trade);
+      stillD1:(d1=.tick.cdb.date) and d2=.tick.cdb.pendingDate;
+      / Non-replay .hdb.reload (e.g. backfill) must NOT trigger CDB unload
+      .bt.action[`.hdb.reload] .bt.md[`payload] `env`source!(`dev;`backfill);
+      stillD1AfterBf:d1=.tick.cdb.date;
+      / Now send .hdb.reload (source=`replay, eod for d1) -> CDB transitions immediately to d2 and sets minDate=d2!
+      eodTbl:([]date:enlist d1;staging:enlist hsym `$stRoot,"/",string d1;tname:enlist `tkt_trade;saved:enlist 1b);
+      .bt.action[`.hdb.reload] .bt.md[`payload] `env`source`eod!(`dev;`replay;eodTbl);
+      s2:.tick.cdb.state[];
+      cnt2:count select from tkt_trade;
+      sym2:`#value exec sym from select from tkt_trade;
+      / Stale d1 .cdb.reload after minDate=d2 must be ignored
+      .bt.action[`.cdb.reload] .bt.md[`payload] `env`action`date`logNum`tables!(`dev;`flush;d1;0j;enlist `tkt_trade);
+      stillD2:d2=.tick.cdb.date;
+      / Add chunk 1 for d2 and reload
+      .dbmaint.part.write[@[w2;`part;:;1j];([]time:enlist ("p"$d2)+09:05:00;sym:enlist `TODAY2;price:enlist 30f;size:enlist 3j)];
+      .tick.cdb.reload[];
+      cnt3:count select from tkt_trade;
+      / Clean unload restores cwd and removes loaded tables so .os.hdel succeeds on Windows
+      .tick.cdb.unload[];
+      unloaded:(null .tick.cdb.date) and (not `tkt_trade in key `.) and `tkt_unrelated in key `.;
+      delete tkt_unrelated from `.;
+      / Test replay.cleanStaging removes d0 (< d2-1) while keeping d1 and d2 intact!
+      .import.module`tick.replay;
+      pRep:first select from .tkt.process where proc=`replay;
+      .tick.hdbPath:`$.bt.print[":%dataDir%/%env%/%proc%/hdb"] pRep;
+      .tick.cleanStagingDays:1j;
+      pruned:.tick.cleanStaging d2;
+      okPrune:((`$string d0) in pruned) and (()~key hsym `$stRoot,"/",string d0) and (not ()~key hsym `$stRoot,"/",string d1) and not ()~key hsym `$stRoot,"/",string d2;
+      msgEmit:.tick.emitCdbReload[`flush;d2;0j;stRoot,"/",string d2;enlist `tkt_trade];
+      .tick.cleanStagingDays:0nj;
+      delete devsym from `.;
+      (d1=s1`date) and (1=cnt1) and noJunk and noRegress and stillD1 and stillD1AfterBf and (d2=s2`date) and (d2=.tick.cdb.minDate) and (1=cnt2) and (enlist[`TODAY]~sym2) and stillD2 and (2=cnt3) and unloaded and okPrune and `.cdb.reload~msgEmit`topic
       }]
     .qtx.nil
     ]

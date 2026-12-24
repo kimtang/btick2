@@ -17,6 +17,9 @@ db[0-9]*/
 qtx_tmp*/
 bft_*/
 cdb_tmp*/
+btviz_tmp*/
+ctrl_tmp*/
+hk_tmp*/
 btick2_test_home_*/
 pics/
 *.tmp

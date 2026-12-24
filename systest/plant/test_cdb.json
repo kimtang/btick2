@@ -1,0 +1,120 @@
+{
+  "global": {
+    "dev": {
+      "basePort": 46700,
+      "host.s": "localhost",
+      "partition.s": "date"
+    }
+  },
+  "dev": {
+    "process": {
+      "bus": {
+        "lib": "randomSeed,setPort,bus_fast,bus.server",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 1"
+          }
+        }
+      },
+      "tick": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.stream,tick.hft,tick.legacy",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 2"
+          }
+        }
+      },
+      "rdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.sub",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 3"
+          },
+          "tick": {
+            "trim": {
+              "interval.n": "0D00:05:00",
+              "replayFilter": true,
+              "tables": {
+                "bbo": {
+                  "window.n": "0D02:00:00",
+                  "maxRows.j": 4
+                }
+              }
+            }
+          }
+        }
+      },
+      "replay": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.replay",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 4"
+          },
+          "tick": {
+            "cleanStagingDays.j": 1
+          }
+        }
+      },
+      "hdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.hdb",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 5"
+          }
+        }
+      },
+      "gw": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.gw",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 6"
+          }
+        }
+      },
+      "backfill": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,bf",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 7"
+          }
+        }
+      },
+      "cdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.cdb",
+        "instance": 2,
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 10 + %id%"
+          },
+          "tick": {
+            "pollInterval": "00:00:05"
+          }
+        }
+      }
+    },
+    "schema": {
+      "trade": {
+        "column": "time,sym,price,size",
+        "tipe": "psfj",
+        "rattr": "sg**",
+        "hattr": "Sp**",
+        "storage.s": "partition"
+      },
+      "bbo": {
+        "column": "time,sym,bid,ask",
+        "tipe": "psff",
+        "rattr": "sg**",
+        "hattr": "Sp**",
+        "storage.s": "partition"
+      },
+      "cdb_only": {
+        "column": "time,sym,val",
+        "tipe": "psf",
+        "rattr": "sg*",
+        "hattr": "Sp*",
+        "rdb.s": [],
+        "storage.s": "partition"
+      }
+    }
+  }
+}

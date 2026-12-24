@@ -4,12 +4,12 @@ A modular, cross-platform (Windows / Linux / macOS) kdb+/q framework for behavio
 
 ## Architecture
 
-`btick2` organizes all 31 modules across two roots resolved by a single unified `.import` loader (`.import.roots: \`qlib\`blib`):
+`btick2` organizes all 32 modules across two roots resolved by a single unified `.import` loader (`.import.roots: \`qlib\`blib`):
 
-- **`qlib/` (24 modules)** — General-purpose libraries usable in any q session (behaviour engine, module loader, test runner, IPC, process management, data/HDB utilities, lightweight pub/sub TP, R integration).
+- **`qlib/` (25 modules)** — General-purpose libraries usable in any q session (behaviour engine, behaviour-graph Mermaid visualizer `btviz`, module loader, test runner, IPC, process management, data/HDB utilities, lightweight pub/sub TP, R integration).
 - **`blib/` (7 modules)** — `.action.init` plant-process behaviour plugins (`berror`, `bf`, `bus`, `heartbeat`, `randomSeed`, `setPort`, `tick`) loaded dynamically by `action.q` inside managed plant processes.
-- **`plant/`** — Ready-to-run declarative JSON plant topologies (`base.json`, `dev.json`, `bus.json`, `tick.json`) with `"extends"` template inheritance, optional external `schemas/<env>/*.json`, and multi-instance scaling (`"instance": N`).
-- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (`test_bus`, `test_tick`, `test_monitor`, `test_part`, `test_dyn`, `test_evolve`).
+- **`plant/`** — Ready-to-run declarative JSON plant topologies (`base.json`, `dev.json`, `bus.json`, `tick.json`, `cdb.json`) with `"extends"` template inheritance, optional external `schemas/<env>/*.json`, and multi-instance scaling (`"instance": N`).
+- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (`test_bus`, `test_tick`, `test_monitor`, `test_part`, `test_dyn`, `test_evolve`, `test_cdb`).
 
 ## Quick Start
 
@@ -104,14 +104,15 @@ q qtx.q -repo btick2 -lib bt,import test          # targeted module tests
 
 See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 
-## Module Index (30 Modules)
+## Module Index (32 Modules)
 
-### `qlib/` — General-Purpose Libraries (24)
+### `qlib/` — General-Purpose Libraries (25)
 
 | Tier | Module | Documentation | Purpose |
 |---|---|---|---|
 | **Core** | `self` | [self.md](qlib/self/self.md) | Cross-platform OS/path/env bootstrap |
 | **Core** | `bt` | [bt.md](qlib/bt/bt.md) | Behaviour-tag execution engine, timers, tracing, `.bt.print` |
+| **Core** | `btviz` | [btviz.md](qlib/btviz/btviz.md) | Behaviour-graph extractor & Mermaid visualizer (`.bt.behaviours`, isolated per-plugin & plant choreography, `.bt.history` overlay) |
 | **Core** | `doc` | [doc.md](qlib/doc/doc.md) | Inline `d)` documentation parser across `qlib` & `blib` |
 | **Core** | `import` | [import.md](qlib/import/import.md) | Multi-root module loader & JSON config resolver |
 | **Test** | `qtx` | [qtx.md](qlib/qtx/qtx.md) | Unit/integration test runner, worker pool, hybrid coverage |
@@ -144,7 +145,7 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 | `bus` | [bus.md](blib/bus/bus.md) | Multi-environment topic pub/sub message bus (`bus.server`, `bus.client`) |
 | `heartbeat` | [heartbeat.md](blib/heartbeat/heartbeat.md) | Process memory/health heartbeat publisher & collector |
 | `berror` | [berror.md](blib/berror/berror.md) | Distributed `.bt.history` error collector & forwarder |
-| `tick` | [tick.md](blib/tick/tick.md) | Full plant tick suite (`stream`, `hft`, `sub`, `replay`, `hdb`, `gw`, `legacy`) |
+| `tick` | [tick.md](blib/tick/tick.md) | Full plant `RDB + CDB + HDB` tick suite (`stream`, `hft`, `sub` w/ rolling trim, `replay` w/ `int`-partitioned staging, `cdb`, `hdb`, `gw` w/ `selectOpt`, `legacy`) |
 | `bf` | [bf.md](blib/bf/bf.md) | Historical HDB backfill, dynamic tables (`define`/`accept`/`drop`/`tables`), and live schema evolution (`alter`, `addCol`/`renameCol`/`castCol`/`dropCol`/`setDefault`/`setAttr`/`reorderCols`/`fnCol`/`copyCol`/`convertStorage`, `redefine`, `diffSchema`, `inspect`, opt-in push evolution, JSON persistence + `.hdb.reload`/`.tick.add.schema`/`.tick.alter.schema`) |
 
 ## Project Layout
@@ -153,6 +154,7 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 src/
 ├── qlib.q                  # Core bootstrap entrypoint
 ├── qtx.q                   # Test & coverage CLI entrypoint
+├── btviz.q                 # Behaviour-graph Mermaid visualizer CLI
 ├── action.q                # Plant process runner entrypoint
 ├── pm2.q                   # Plant manager CLI entrypoint
 ├── qpm.bat / qpm.sh        # Inline qpm/qcon shell wrappers
@@ -162,6 +164,6 @@ src/
 ├── .github/workflows/
 │   └── ci.yml              # GitHub Actions CI template
 ├── plant/                  # Ready-to-run plant JSON topologies
-├── qlib/                   # 24 general-purpose libraries
-└── blib/                   # 6 plant behaviour plugins
+├── qlib/                   # 25 general-purpose libraries
+└── blib/                   # 7 plant behaviour plugins
 ```
