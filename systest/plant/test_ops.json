@@ -1,0 +1,174 @@
+{
+  "global": {
+    "admin": {
+      "basePort": 46800,
+      "host.s": "localhost",
+      "partition.s": "date"
+    }
+  },
+  "admin": {
+    "process": {
+      "bus": {
+        "lib": "randomSeed,setPort,bus_fast,bus.server,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 1"
+          }
+        }
+      },
+      "tick": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.stream,tick.hft,tick.legacy,heartbeat.server,berror.server",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 2"
+          }
+        }
+      },
+      "rdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.sub,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 3"
+          }
+        }
+      },
+      "replay": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.replay,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 4"
+          }
+        }
+      },
+      "hdb": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,tick.hdb,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 5"
+          }
+        }
+      },
+      "ctrl": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,ctrl,watch,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 7"
+          },
+          "ctrl": {
+            "pollInterval": "00:00:01",
+            "startOnBoot": false,
+            "adoptRunning": true,
+            "backoffSec": [1, 2, 4],
+            "crashWindowSec.j": 60,
+            "publishTick": true
+          },
+          "watch": {
+            "pollInterval": "00:00:01",
+            "maxPerHour.j": 20,
+            "publishTick": true,
+            "rules": [
+              {
+                "id": "berror_burst",
+                "kind": "rowCount",
+                "tier": "tier2",
+                "severity": "warn",
+                "source": "rdb",
+                "table": "berror",
+                "op": "ge",
+                "limit": 3,
+                "windowSec": 300,
+                "persistSec": 1,
+                "cooldownSec": 60,
+                "desc": "Synthetic berror spike test"
+              },
+              {
+                "id": "ctrl_quarantine_alert",
+                "kind": "procState",
+                "tier": "tier3",
+                "severity": "critical",
+                "source": "local",
+                "sym": "CRASH_LOOP",
+                "op": "gt",
+                "limit": 0,
+                "persistSec": 0,
+                "cooldownSec": 60,
+                "desc": "Quarantined process alert"
+              }
+            ]
+          }
+        }
+      },
+      "hk": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,hk,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 8"
+          },
+          "hk": {
+            "pollInterval": "01:00:00",
+            "runOnHdbReload": true,
+            "rawDays.j": 2,
+            "archiveDays.j": 10,
+            "stagingDays.j": 2,
+            "compress.s": "auto",
+            "requireHdbParity": true,
+            "dryRun": false,
+            "publishTick": true
+          }
+        }
+      },
+      "worker": {
+        "lib": "randomSeed,setPort,bus_fast,bus.client,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 9"
+          }
+        }
+      }
+    },
+    "schema": {
+      "heartbeat": {
+        "column": "time,sym,pid,used,heap,peak,wmax,mmap,mphy,syms,symw",
+        "tipe": "psjjjjjjjjj",
+        "rattr": "sg*********",
+        "hattr": "Sp*********",
+        "storage.s": "partition"
+      },
+      "berror": {
+        "column": "time,uid,action,mode,stime,etime,seq,eseq,result,arg,error",
+        "tipe": "psssppjj**s",
+        "rattr": "sg*********",
+        "hattr": "Sp*********",
+        "storage.s": "partition"
+      },
+      "ctrl_event": {
+        "column": "time,id,kind,event,oldStatus,newStatus,pid,detail",
+        "tipe": "psssssi*",
+        "rattr": "sg******",
+        "hattr": "Sp******",
+        "storage.s": "partition"
+      },
+      "hk_event": {
+        "column": "time,env,category,action,path,dt,bytesBefore,bytesAfter,ok,detail",
+        "tipe": "psss*djjb*",
+        "rattr": "sg********",
+        "hattr": "Sp********",
+        "storage.s": "partition"
+      },
+      "disk_usage": {
+        "column": "time,env,subdir,files,usedMB,freeVolMB,freeVolPct",
+        "tipe": "pssjfff",
+        "rattr": "sg*****",
+        "hattr": "Sp*****",
+        "storage.s": "partition"
+      },
+      "watch_alert": {
+        "column": "time,id,tier,severity,event,value,limit,heldSec,action,actionAllowed,detail",
+        "tipe": "pssssffjsb*",
+        "rattr": "sg*********",
+        "hattr": "Sp*********",
+        "storage.s": "partition"
+      }
+    }
+  }
+}

@@ -4,12 +4,12 @@ A modular, cross-platform (Windows / Linux / macOS) kdb+/q framework for behavio
 
 ## Architecture
 
-`btick2` organizes all 32 modules across two roots resolved by a single unified `.import` loader (`.import.roots: \`qlib\`blib`):
+`btick2` organizes all 35 modules across two roots resolved by a single unified `.import` loader (`.import.roots: \`qlib\`blib`):
 
 - **`qlib/` (25 modules)** — General-purpose libraries usable in any q session (behaviour engine, behaviour-graph Mermaid visualizer `btviz`, module loader, test runner, IPC, process management, data/HDB utilities, lightweight pub/sub TP, R integration).
-- **`blib/` (7 modules)** — `.action.init` plant-process behaviour plugins (`berror`, `bf`, `bus`, `heartbeat`, `randomSeed`, `setPort`, `tick`) loaded dynamically by `action.q` inside managed plant processes.
-- **`plant/`** — Ready-to-run declarative JSON plant topologies (`base.json`, `dev.json`, `bus.json`, `tick.json`, `cdb.json`) with `"extends"` template inheritance, optional external `schemas/<env>/*.json`, and multi-instance scaling (`"instance": N`).
-- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (`test_bus`, `test_tick`, `test_monitor`, `test_part`, `test_dyn`, `test_evolve`, `test_cdb`).
+- **`blib/` (10 modules)** — `.action.init` plant-process behaviour plugins (`berror`, `bf`, `bus`, `ctrl`, `heartbeat`, `hk`, `randomSeed`, `setPort`, `tick`, `watch`) loaded dynamically by `action.q` inside managed plant processes.
+- **`plant/`** — Ready-to-run declarative JSON plant topologies (`base.json`, `dev.json`, `bus.json`, `tick.json`, `cdb.json`, `ops.json`) with `"extends"` template inheritance, optional external `schemas/<env>/*.json`, and multi-instance scaling (`"instance": N`).
+- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (`test_bus`, `test_tick`, `test_monitor`, `test_part`, `test_dyn`, `test_evolve`, `test_cdb`, `test_ops`).
 
 ## Quick Start
 
@@ -104,7 +104,7 @@ q qtx.q -repo btick2 -lib bt,import test          # targeted module tests
 
 See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 
-## Module Index (32 Modules)
+## Module Index (35 Modules)
 
 ### `qlib/` — General-Purpose Libraries (25)
 
@@ -136,7 +136,7 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 | **Light TP** | `tp` | [tp.md](qlib/tp/tp.md) | Standalone zero-config pub/sub tickerplant (`.tp.spawn`/`.tp.stop`) |
 | **External** | `rlang` | [rlang.md](qlib/rlang/rlang.md) | R integration (`rserver`) with graceful load guard |
 
-### `blib/` — Plant Behaviour Plugins (7)
+### `blib/` — Plant Behaviour Plugins (10)
 
 | Module | Documentation | Purpose |
 |---|---|---|
@@ -147,6 +147,9 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 | `berror` | [berror.md](blib/berror/berror.md) | Distributed `.bt.history` error collector & forwarder |
 | `tick` | [tick.md](blib/tick/tick.md) | Full plant `RDB + CDB + HDB` tick suite (`stream`, `hft`, `sub` w/ rolling trim, `replay` w/ `int`-partitioned staging, `cdb`, `hdb`, `gw` w/ `selectOpt`, `legacy`) |
 | `bf` | [bf.md](blib/bf/bf.md) | Historical HDB backfill, dynamic tables (`define`/`accept`/`drop`/`tables`), and live schema evolution (`alter`, `addCol`/`renameCol`/`castCol`/`dropCol`/`setDefault`/`setAttr`/`reorderCols`/`fnCol`/`copyCol`/`convertStorage`, `redefine`, `diffSchema`, `inspect`, opt-in push evolution, JSON persistence + `.hdb.reload`/`.tick.add.schema`/`.tick.alter.schema`) |
+| `ctrl` | [ctrl.md](blib/ctrl/ctrl.md) | Process control & watchdog plane (`admin.ctrl`): KDB+ (`pm2`/`pm3`) + external JSON registry supervision, dependency DAG ordering, persisted maintenance mode, exponential backoff, crash-loop quarantine, `AUTO` vs `ALERT_ONLY` safety, `.ctrl.*` IPC API |
+| `hk` | [hk.md](blib/hk/hk.md) | Post-EOD (`.hdb.reload`) & scheduled disk/log housekeeping (`admin.hk`): HDB partition safety gate, multi-tier `rawDays -> compress (auto: zstd/gzip/zip) -> archiveDays -> prune`, `staging/` & custom dirs, `dryRun`, per-env disk usage & low-disk warnings |
+| `watch` | [watch.md](blib/watch/watch.md) | Composable declarative KPI watcher & 3-tier alert/auto-heal engine (`blib/watch`): `persistSec`, `cooldownSec`, global `maxPerHour` cap, hard `tier1`/`tier2`/`tier3` safety boundary, `.watch.alert` bus + `admin:tick` + pluggable heal/triage/webhook/`agy` handlers |
 
 ## Project Layout
 
@@ -165,5 +168,5 @@ src/
 │   └── ci.yml              # GitHub Actions CI template
 ├── plant/                  # Ready-to-run plant JSON topologies
 ├── qlib/                   # 25 general-purpose libraries
-└── blib/                   # 7 plant behaviour plugins
+└── blib/                   # 10 plant behaviour plugins
 ```

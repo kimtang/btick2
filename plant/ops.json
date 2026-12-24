@@ -1,0 +1,133 @@
+{
+  "extends": "base",
+  "global": {
+    "admin": {
+      "basePort": 38000,
+      "host.s": "localhost"
+    }
+  },
+  "admin": {
+    "process": {
+      "gw": {
+        "lib": "randomSeed,setPort,bus.client,tick.gw,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 6"
+          }
+        }
+      },
+      "ctrl": {
+        "lib": "randomSeed,setPort,bus.client,ctrl,watch,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 7"
+          },
+          "ctrl": {
+            "pollInterval": "00:00:05",
+            "startOnBoot": true,
+            "adoptRunning": true,
+            "crashWindowSec.j": 600,
+            "publishTick": true
+          },
+          "watch": {
+            "pollInterval": "00:00:10",
+            "maxPerHour.j": 10,
+            "publishTick": true,
+            "rules": [
+              {
+                "id": "ctrl_crash_loop",
+                "kind": "procState",
+                "tier": "tier2",
+                "severity": "critical",
+                "source": "local",
+                "sym": "CRASH_LOOP",
+                "op": "gt",
+                "limit": 0,
+                "persistSec": 0,
+                "cooldownSec": 1800,
+                "desc": "One or more supervised processes entered CRASH_LOOP quarantine"
+              },
+              {
+                "id": "berror_spike",
+                "kind": "rowCount",
+                "tier": "tier2",
+                "severity": "warn",
+                "source": "rdb",
+                "table": "berror",
+                "op": "ge",
+                "limit": 5,
+                "windowSec": 300,
+                "persistSec": 0,
+                "cooldownSec": 1800,
+                "desc": "5+ behaviour errors in trailing 5 minutes"
+              },
+              {
+                "id": "low_disk_free",
+                "kind": "diskFree",
+                "tier": "tier2",
+                "severity": "warn",
+                "source": "rdb",
+                "col": "freeVolPct",
+                "op": "lt",
+                "limit": 15,
+                "persistSec": 30,
+                "cooldownSec": 1800,
+                "desc": "Volume free disk space dropped below 15 pct"
+              }
+            ]
+          }
+        }
+      },
+      "hk": {
+        "lib": "randomSeed,setPort,bus.client,hk,heartbeat.client,berror.client",
+        "arg": {
+          "setPort": {
+            "port.q": "%basePort% + 8"
+          },
+          "hk": {
+            "pollInterval": "01:00:00",
+            "runOnHdbReload": true,
+            "rawDays.j": 2,
+            "archiveDays.j": 14,
+            "stagingDays.j": 2,
+            "compress.s": "auto",
+            "requireHdbParity": true,
+            "dryRun": false,
+            "diskWarnPct.f": 15.0,
+            "publishTick": true
+          }
+        }
+      }
+    },
+    "schema": {
+      "ctrl_event": {
+        "column": "time,id,kind,event,oldStatus,newStatus,pid,detail",
+        "tipe": "psssssi*",
+        "rattr": "sg******",
+        "hattr": "Sp******",
+        "storage.s": "partition"
+      },
+      "hk_event": {
+        "column": "time,env,category,action,path,dt,bytesBefore,bytesAfter,ok,detail",
+        "tipe": "psss*djjb*",
+        "rattr": "sg********",
+        "hattr": "Sp********",
+        "storage.s": "partition"
+      },
+      "disk_usage": {
+        "column": "time,env,subdir,files,usedMB,freeVolMB,freeVolPct",
+        "tipe": "pssjfff",
+        "rattr": "sg*****",
+        "hattr": "Sp*****",
+        "storage.s": "partition"
+      },
+      "watch_alert": {
+        "column": "time,id,tier,severity,event,value,limit,heldSec,action,actionAllowed,detail",
+        "tipe": "pssssffjsb*",
+        "rattr": "sg*********",
+        "hattr": "Sp*********",
+        "storage.s": "partition"
+      }
+    }
+  }
+}

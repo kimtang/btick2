@@ -127,13 +127,14 @@ d).plant.load
  .plant.dmerge/[()!();{[g;pk;pv]
   n:$[(99h=type pv) and `instance in key pv;"j"$pv`instance;1j];
   pv0:$[99h=type pv;`instance _ pv;pv];
+  gBase:`root`dataDir`env`proc`plant!("%root%";"%dataDir%";"%env%";"%proc%";"%plant%");
   if[n<=1;
-   g0:g,enlist[`id]!enlist 0j;
+   g0:gBase,g,enlist[`id]!enlist 0j;
    :(enlist pk)!enlist .plant.jsonK .j.k .bt.print[.j.j pv0] g0
    ];
   ids:til n;
   pks:`$string[pk],/:string ids;
-  pvs:{[g;pv0;idx] .plant.jsonK .j.k .bt.print[.j.j pv0] g,enlist[`id]!enlist idx}[g;pv0;] each ids;
+  pvs:{[g;pv0;idx] .plant.jsonK .j.k .bt.print[.j.j pv0] g,enlist[`id]!enlist idx}[gBase,g;pv0;] each ids;
   pks!pvs
   }[g]'[key procs;value procs]]
  }
