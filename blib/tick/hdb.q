@@ -55,7 +55,7 @@ d).tick.hdb.summary
  {[r]
   if[99h=type r;
    if[all `env`action`tname in key r;
-    if[(.tick.env=r`env) and `drop=r`action;
+    if[(.tick.env=r`env) and r[`action] in `drop`convertStorage;
      tn:r`tname;
      if[(-11h=type tn) and tn in key `.;![`.;();0b;enlist tn]];
      ];

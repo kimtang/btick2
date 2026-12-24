@@ -25,7 +25,7 @@
     }]
   .qtx.after[{
     .os.hdel .bft.tmp;
-    {if[x in key `.;![`.;();0b;enlist x]]} each `bft_trade`bft_dyn_part`bft_dyn_splay`bft_dyn_flat`bft_scratch`bft_single`bft_collision_var`bft_zero_p`bft_zero_s`bft_zero_1c;
+    {if[x in key `.;![`.;();0b;enlist x]]} each `bft_trade`bft_dyn_part`bft_dyn_splay`bft_dyn_flat`bft_scratch`bft_single`bft_collision_var`bft_zero_p`bft_zero_s`bft_zero_1c`bft_ev_p`bft_ev_s`bft_ev_push;
     if[`devsym in key `.;delete devsym from `.];
     $[(::)~.bft.savedBusSend;.bt.remove `.bus.sendTweet;.bt.addBehaviour[`.bus.sendTweet] .bft.savedBusSend];
     $[(::)~.bft.savedSelfProc;if[`proc in key `.self;delete proc from `.self];.self.proc:.bft.savedSelfProc];
@@ -262,6 +262,136 @@
       (`.bf.table_locked=lockRedef) and (`.bf.table_locked=lockDrop) and (`.bf.table_locked=lockAcc) and
       (3=c1c`rows) and (`accepted=a1c`status) and (""~a1c`schemaFile) and
       (0=count zSum0`tables) and (0=count zTbls0) and (2=mixedJobsCnt)
+      }]
+    .qtx.shouldTrue[`8;"schema evolution: addCol/renameCol/castCol/dropCol/setDefault/setAttr/reorderCols/fnCol/copyCol/convertStorage across pending/accepted/static with JSON round-trip, bus broadcasts, dryRun, allowAlter, inspect & migrations";{
+      / re-init fresh bf with clean HDB and static bft_trade
+      .bt.action[`.bf.init] `proc0`schema!(.bft.proc0;.bft.schema);
+      .dbmaint.rm .bf.hdb;
+      .bft.tweets:();
+      pFile:hsym `$.bft.tmp,"/plant/bftplant.json";
+      .dbmaint.mkdir .bft.tmp,"/plant";
+      pFile 1: "x"$.j.j .bft.jobj;
+      / backfill 2 partitions on static bft_trade
+      j1:.bf.register[`bft_trade;2025.05.01;`replace];
+      .bf.push[j1`jobId;([]time:2025.05.01D09:00:00.0 2025.05.01D09:01:00.0;sym:`AAPL`GOOG;price:100.0 200.0;size:10 0Nj)];
+      .bf.commit j1`jobId;
+      j2:.bf.register[`bft_trade;2025.05.02;`replace];
+      .bf.push[j2`jobId;([]time:enlist 2025.05.02D09:00:00.0;sym:enlist `MSFT;price:enlist 300.0;size:enlist 30j)];
+      .bf.commit j2`jobId;
+      .bft.tweets:();
+      / 1. dryRun preview leaves static table untouched
+      dr:.bf.addCol[`bft_trade;`fee;"f";`default`dryRun!(0.001;1b)];
+      still4:4=count .bf.c`bft_trade;
+      / 2. live 1-liners on static table -> persists external JSON + broadcasts .tick.alter.schema & .hdb.reload
+      rAdd:.bf.addCol[`bft_trade;`fee;"f";`default`after!(0.001;`price)];
+      rRen:.bf.renameCol[`bft_trade;`price;`px;()!()];
+      rCast:.bf.castCol[`bft_trade;`size;"f";()!()];
+      rDef:.bf.setDefault[`bft_trade;`size;1.0;enlist[`fillNulls]!enlist 1b];
+      rCopy:.bf.copyCol[`bft_trade;`px;`px_orig;()!()];
+      rFn:.bf.fnCol[`bft_trade;`fee;{x*10.0};enlist[`parts]!enlist enlist 2025.05.02];
+      rAttr:.bf.setAttr[`bft_trade;`sym;`rattr`hattr!("g";"p")];
+      rReo:.bf.reorderCols[`bft_trade;`time`sym`px`px_orig`fee`size;()!()];
+      rDrop:.bf.dropCol[`bft_trade;`px_orig;()!()];
+      / verify JSON persisted & round-trips cleanly via .plant.load + .plant.validate (including defaults!)
+      val:.plant.validate `repo`plant`root!(`btick2;`bftplant;`$.bft.tmp);
+      vRow:first select from val[`schema] where tname=`bft_trade;
+      vDefs:vRow`defaults;
+      / verify HDB on disk matches via .bf.inspect + direct read
+      ins:.bf.inspect `bft_trade;
+      symV:get .Q.dd[hsym `$.bf.hdb;.bf.symFile];
+      p1:.dbmaint.part.read[.bf.hdb;`date;2025.05.01;`bft_trade;`time`sym`px`fee`size;symV];
+      p2:.dbmaint.part.read[.bf.hdb;`date;2025.05.02;`bft_trade;`time`sym`px`fee`size;symV];
+      / verify bus tweets (.tick.alter.schema & .hdb.reload emitted)
+      altTweets:select from ([]topic:{x`topic} each .bft.tweets) where topic=`.tick.alter.schema;
+      relTweets:select from ([]topic:{x`topic} each .bft.tweets) where topic=`.hdb.reload;
+      / 3. pending table alter stays in-memory (no JSON written until accept), plus convertStorage
+      .bf.define[`bft_ev_s;([]id:`a`b;dt:2025.06.01 2025.06.02;val:1.0 2.0);enlist[`storage]!enlist `splay];
+      js:.bf.register[`bft_ev_s;`;`replace];
+      .bf.push[js`jobId;([]id:`a`b;dt:2025.06.01 2025.06.02;val:1.0 2.0)];
+      .bf.commit js`jobId;
+      rPend:.bf.addCol[`bft_ev_s;`tag;"s";enlist[`default]!enlist `poly];
+      pendNoJson:""~rPend`schemaFile;
+      rConv1:.bf.convertStorage[`bft_ev_s;`flat;()!()];
+      rConv2:.bf.convertStorage[`bft_ev_s;`partition;enlist[`partCol]!enlist `dt];
+      insConv:.bf.inspect `bft_ev_s;
+      / 4. allowAlter:0b blocks all alters
+      .bf.allowAlter:0b;
+      disAlt:@[{.bf.addCol[`bft_trade;`blocked;"j";()!()]};::;{`$x}];
+      .bf.allowAlter:1b;
+      migs:.bf.migrations[];
+      (dr`dryRun) and still4 and
+      (`applied=rAdd`status) and (`applied=rRen`status) and (`applied=rCast`status) and (`applied=rDef`status) and
+      (`applied=rCopy`status) and (`applied=rFn`status) and (`applied=rAttr`status) and (`applied=rReo`status) and (`applied=rDrop`status) and
+      (val`ok) and (`time`sym`px`fee`size~vRow`column) and ("psfff"~vRow`tipe) and (0.001~vDefs`fee) and (1.0~vDefs`size) and
+      (ins`inSync) and (ins`diskConsistent) and (3=ins`totalRows) and
+      (10.0 1.0~p1`size) and (0.001 0.001~p1`fee) and (0.01~first p2`fee) and
+      (9=count altTweets) and (9=count relTweets) and
+      pendNoJson and (`flat=rConv1`storageAfter) and (`partition=rConv2`storageAfter) and
+      (insConv`inSync) and (insConv`diskConsistent) and (2=insConv`totalRows) and (all `2025.06.01`2025.06.02 in insConv`diskParts) and
+      (`.bf.alter_disabled=disAlt) and (12<=count migs)
+      }]
+    .qtx.shouldTrue[`9;"declarative .bf.diffSchema/.bf.redefine (renames + allowDrop guard) and opt-in push evolution (missingCols/extraCols/typeCoerce/evolve:1b)";{
+      / 1. define & backfill a pending splayed table
+      .bf.define[`bft_ev_push;([]sym:`A`B;qty:10 20j;px:1.5 2.5);`storage`defaults!(`splay;`qty`px!(0j;-1.0))];
+      jp1:.bf.register[`bft_ev_push;`;`replace];
+      .bf.push[jp1`jobId;([]sym:`A`B;qty:10 20j;px:1.5 2.5)];
+      .bf.commit jp1`jobId;
+      / 2. diffSchema & redefine with rename + new col + type cast + drop guard
+      newSamp:([]sym:enlist `C;price:enlist 3.5;venue:enlist `poly);
+      df:.bf.diffSchema[`bft_ev_push;newSamp;enlist[`renames]!enlist enlist[`px]!enlist `price];
+      dropBlk:@[{.bf.redefine[`bft_ev_push;x;enlist[`renames]!enlist enlist[`px]!enlist `price]};newSamp;{`$x}];
+      rdOk:.bf.redefine[`bft_ev_push;newSamp;`renames`allowDrop`defaults!(enlist[`px]!enlist `price;1b;enlist[`venue]!enlist `unk)];
+      / 3. strict push still rejects missing/extra/widened cols by default
+      jsStrict:.bf.register[`bft_ev_push;`;`append];
+      errMiss:@[{.bf.push[x;([]sym:enlist `D;price:enlist 4.0)]};jsStrict`jobId;{`$x}];
+      errExtra:@[{.bf.push[x;([]sym:enlist `D;price:enlist 4.0;venue:enlist `x;extra_c:enlist 99j)]};jsStrict`jobId;{`$x}];
+      .bf.reject[jsStrict`jobId;"strict_check"];
+      / 4. opt-in extraCols:`drop + missingCols:`default + typeCoerce:`safeCast
+      jsGran:.bf.register[`bft_ev_push;`;`mode`missingCols`extraCols`typeCoerce!(`append;`default;`drop;`safeCast)];
+      / omit `venue (filled with `unk), include `junk (dropped), pass int 5i for float `price (safeCast!)
+      .bf.push[jsGran`jobId;([]sym:enlist `D;price:enlist 5i;junk:enlist 123j)];
+      .bf.commit jsGran`jobId;
+      / 5. opt-in evolve:1b auto-adds extra column `edge (float) to schema + existing HDB + fills missing `venue!
+      jsEv:.bf.register[`bft_ev_push;`;`mode`evolve!(`append;1b)];
+      .bf.push[jsEv`jobId;([]sym:enlist `E;price:enlist 6i;edge:enlist 0.25)];
+      .bf.commit jsEv`jobId;
+      insEv:.bf.inspect `bft_ev_push;
+      symV:get .Q.dd[hsym `$.bf.hdb;.bf.symFile];
+      sDir:.Q.dd[hsym `$.bf.hdb;`bft_ev_push];
+      diskT:flip `sym`price`venue`edge!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[symV;sDir;] each `sym`price`venue`edge;
+      (df`requiresAllowDrop) and (`.bf.drop_not_allowed=dropBlk) and (`applied=rdOk`status) and
+      (`.bf.schema_mismatch=errMiss) and (`.bf.schema_mismatch=errExtra) and
+      (insEv`inSync) and (`sym`price`venue`edge~insEv`registeredCols) and (4=insEv`totalRows) and
+      (`A`B`D`E~diskT`sym) and (1.5 2.5 5.0 6.0~diskT`price) and (`unk`unk`unk`unk~diskT`venue) and (0n 0n 0n 0.25~diskT`edge)
+      }]
+    .qtx.shouldTrue[`10;"hardening: atomic evolve push rejects bad existing-col type without adding extra col, redefine handles swap renames & clearing defaults, and pre-flight schemaDir guard protects disk";{
+      / 1. Atomic evolve:1b push with BOTH extra col `bad_extra AND narrowing/bad type on `price (string into float) must NOT add `bad_extra!
+      colsBefore:.bf.c`bft_ev_push;
+      jb:.bf.register[`bft_ev_push;`;`mode`evolve!(`append;1b)];
+      badPushEv:@[{.bf.push[x;([]sym:enlist `Z;price:enlist "not_a_float";bad_extra:enlist 1j)]};jb`jobId;{`$x}];
+      .bf.reject[jb`jobId;"atomic_check"];
+      noPartialAdd:colsBefore~.bf.c`bft_ev_push;
+      / 2. redefine swap renames (price <-> edge) + explicit clearing of defaults (defaults: ()!()) + unknown rename guard
+      badRen:@[{.bf.diffSchema[`bft_ev_push;([]sym:enlist `A;price:enlist 1.0;venue:enlist `x;edge:enlist 0.1);enlist[`renames]!enlist enlist[`nope]!enlist `y]};::;{`$x}];
+      swapSamp:([]sym:enlist `A;edge:enlist 1.0;venue:enlist `x;price:enlist 0.1);
+      rSwap:.bf.redefine[`bft_ev_push;swapSamp;`renames`defaults!(`price`edge!`edge`price;()!())];
+      defsCleared:0=count .bf.defaults`bft_ev_push;
+      / verify values actually swapped on disk!
+      symV:get .Q.dd[hsym `$.bf.hdb;.bf.symFile];
+      sDir:.Q.dd[hsym `$.bf.hdb;`bft_ev_push];
+      edgeAfterSwap:.dbmaint.part.readCol[symV;.Q.dd[sDir;`edge]];
+      priceAfterSwap:.dbmaint.part.readCol[symV;.Q.dd[sDir;`price]];
+      / 3. Pre-flight schemaDir guard on static table alter fails BEFORE mutating HDB on disk!
+      savedDir:.bf.schemaDir;
+      .bf.schemaDir:"";
+      colsTradeBefore:.bf.c`bft_trade;
+      noDirErr:@[{.bf.addCol[`bft_trade;`never_added;"j";()!()]};::;{`$x}];
+      .bf.schemaDir:savedDir;
+      tradeUntouched:(colsTradeBefore~.bf.c`bft_trade) and (.bf.inspect[`bft_trade]`inSync);
+      (`.bf.schema_mismatch=badPushEv) and noPartialAdd and
+      (`.bf.unknown_column=badRen) and (`applied=rSwap`status) and defsCleared and
+      (1.5 2.5 5.0 6.0~edgeAfterSwap) and (0n 0n 0n 0.25~priceAfterSwap) and
+      (`.bf.no_schema_dir=noDirErr) and tradeUntouched
       }]
     .qtx.nil
     ]

@@ -3,7 +3,7 @@ d)lib %btick2%/qlib/dbmaint/dbmaint.q
  On-disk kdb+ HDB maintenance and Unix-like file helpers (partitioned, splayed, flat, and par.txt saves/sorts plus ls, touch, mkdir, cp, rm, head, tail).
  q) .import.require `dbmaint
 
-.dbmaint.summary:{ `ls`touch`mkdir`rm`cp`head`tail`save`sortOnly }
+.dbmaint.summary:{ `ls`touch`mkdir`rm`cp`head`tail`save`sortOnly`col`table`mem }
 
 d).dbmaint.summary
  Return the list of public functions provided by dbmaint
@@ -408,7 +408,7 @@ d).dbmaint.part.path
 .dbmaint.part.readCol:{[symVec;p]
  v:get p;
  $[(20h<=type v) and type[v]<77h;symVec `long$v;
-   (0h=type v) and 0<count v;{$[(20h<=type x) and type[x]<77h;y `long$x;x til count x]}[;symVec] each v;
+   ((0h=type v) or (77h<=type v) and type[v]<98h) and 0<count v;{$[(20h<=type x) and type[x]<77h;y `long$x;x til count x]}[;symVec] each v;
    v til count v]
  }
 
@@ -474,6 +474,13 @@ d).dbmaint.part.read
   existing:.dbmaint.part.read[hdbDir;ptype;arg`part;tn;cs;symVec];
   tbl:existing,tbl;
   ];
+ if[(mode=`replace) and not ()~key pdir;
+  k0:key pdir;
+  if[11h=type k0;
+   stale:k0 except cs,`.d;
+   if[0<count stale;{.dbmaint.rm .Q.dd[x;y]}[pdir;] each stale];
+   ];
+  ];
  symFile set symVec;
  s:select tname:tn,column:cs from ([]i:til count cs);
  s:s lj arg`tipe;
@@ -495,6 +502,107 @@ d).dbmaint.part.read
 d).dbmaint.part.write
  Write (replace or append) a generic HDB partition (`date/`month/`year/`int) with enumeration, hattr sorting, compression, optional archive, and .Q.chk
  q) .dbmaint.part.write[arg;tbl]
+
+.dbmaint.part.sortKeyVec:{[srcSym;p]
+ v:get p;
+ if[(20h<=type v) and type[v]<77h;
+  u:asc distinct srcSym;
+  rk:"i"$u?srcSym;
+  :rk `long$v
+  ];
+ v
+ }
+
+.dbmaint.part.sortIdxSplay:{[srcDir;srcSym;s;nRows]
+ if[0=nRows;:0#0j];
+ pCols:exec column from s where hattr="p";
+ sCols:exec column from s where hattr in "sS";
+ if[(1=count pCols) and (1=count sCols) and not (first pCols)=first sCols;
+  b:.dbmaint.part.sortKeyVec[srcSym;.Q.dd[srcDir;first sCols]];
+  ib:iasc b;
+  b:(); .Q.gc[];
+  a:.dbmaint.part.sortKeyVec[srcSym;.Q.dd[srcDir;first pCols]];
+  a2:a ib;
+  a:(); .Q.gc[];
+  ia:iasc a2;
+  a2:(); .Q.gc[];
+  iorder:ib ia;
+  ib:(); ia:(); .Q.gc[];
+  :iorder
+  ];
+ if[1=count pCols;
+  a:.dbmaint.part.sortKeyVec[srcSym;.Q.dd[srcDir;first pCols]];
+  iorder:iasc a;
+  a:(); .Q.gc[];
+  :iorder
+  ];
+ if[1=count sCols;
+  b:.dbmaint.part.sortKeyVec[srcSym;.Q.dd[srcDir;first sCols]];
+  iorder:iasc b;
+  b:(); .Q.gc[];
+  :iorder
+  ];
+ 0#0j
+ }
+
+.dbmaint.part.writeFromSplay:{[arg;srcDir;srcSym]
+ hdbDir:.dbmaint.carg arg`hdbDir;
+ ptype:$[`ptype in key arg;arg`ptype;`date];
+ pdirSym:.dbmaint.part.dirName[ptype;arg`part];
+ tn:arg`tname;
+ cs:arg`cols;
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ gz:$[`gz in key arg;arg`gz;17 1 0];
+ mode:$[`mode in key arg;arg`mode;`replace];
+ pdir:.Q.dd[hdbDir;(pdirSym;tn)];
+ srcDir:.dbmaint.carg srcDir;
+ / Append mode requires merging with existing partition; fall back to in-memory part.write
+ if[(mode=`append) and not ()~key pdir;
+  tbl:flip cs!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[srcSym;srcDir] each cs;
+  :.dbmaint.part.write[arg;tbl]
+  ];
+ symPath:.Q.dd[hdbDir;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ if[(mode=`replace) and not ()~key pdir;
+  k0:key pdir;
+  if[11h=type k0;
+   stale:k0 except cs,`.d;
+   if[0<count stale;{.dbmaint.rm .Q.dd[x;y]}[pdir;] each stale];
+   ];
+  ];
+ symFile set symVec;
+ s:select tname:tn,column:cs from ([]i:til count cs);
+ s:s lj arg`tipe;
+ s:s lj arg`hattr;
+ nRows:$[0=count cs;0j;[c0:get .Q.dd[srcDir;first cs]; n:count c0; c0:(); .Q.gc[]; n]];
+ iorder:.dbmaint.part.sortIdxSplay[srcDir;srcSym;s;nRows];
+ needIdx:(0<nRows) and 0<count iorder;
+ ctx:`srcDir`srcSym`hdbDir`pdirSym`tn`needIdx`symFile`gz!(srcDir;srcSym;hdbDir;pdirSym;tn;needIdx;symFile;gz);
+ {[ctx;iorder;o]
+  dest:.Q.dd[ctx`hdbDir;(ctx`pdirSym;ctx`tn;o`column)];
+  v:get .Q.dd[ctx`srcDir;o`column];
+  if[ctx`needIdx;v:v iorder];
+  if[(20h<=type v) and type[v]<77h;v:(ctx`srcSym) `long$v];
+  if[((0h=type v) or (77h<=type v) and type[v]<98h) and 0<count v;v:{$[(20h<=type x) and type[x]<77h;y `long$x;x]}[;ctx`srcSym] each v];
+  d:.dbmaint.part.enumVal[ctx`symFile;o`tipe;v];
+  v:();
+  if[(o[`hattr] in "pg") and 0<count d;d:(`$o`hattr)#d];
+  (dest,ctx`gz) set d;
+  d:();
+  .Q.gc[];
+  }[ctx;iorder;]@'s;
+ iorder:();
+ .Q.dd[hdbDir;(pdirSym;tn;`.d)] set cs;
+ symPath set get symFile;
+ .dbmaint.part.archiveSym[arg;pdirSym;symFile];
+ if[$[`runChk in key arg;arg`runChk;1b];@[{.Q.chk x};hdbDir;{()}]];
+ .Q.gc[];
+ nRows
+ }
+
+d).dbmaint.part.writeFromSplay
+ Stream-write an HDB partition directly from an on-disk staging splay column-by-column (low-RAM 2-pass stable iasc + per-column .Q.gc[])
+ q) .dbmaint.part.writeFromSplay[arg;`:staging/2026.12.23/md_bbo;stSym]
 
 .dbmaint.table.splayWrite:{[arg;tbl]
  hdbDir:.dbmaint.carg arg`hdbDir;
@@ -627,3 +735,1404 @@ d).dbmaint.table.write
 d).dbmaint.table.rm
  Remove on-disk HDB artifacts for a single table across `partition (all partition dirs), `splay (<hdb>/<tname>/), or `flat (<hdb>/<tname>)
  q) .dbmaint.table.rm[":data/hdb";`splay;`date;`experiment_ledger]
+
+/ ============================================================================
+/ Schema Evolution Engine: .dbmaint.type.*, .dbmaint.mem.*, .dbmaint.table.*, .dbmaint.col.*
+/ ============================================================================
+
+.dbmaint.io.sleepMs:{[ms]
+ t0:.z.P;
+ d:"n"$1000000j*ms;
+ while[(.z.P-t0)<d;];
+ }
+
+.dbmaint.io.retry:{[fn;arg]
+ delays:20 50 100 200j;
+ i0:0;
+ res:`ok`v`err!(0b;::;"");
+ while[(not res`ok) and i0<=count delays;
+  res:@[{`ok`v`err!(1b;x y;"")}[fn];arg;{[e] `ok`v`err!(0b;::;e)}];
+  if[(not res`ok) and i0<count delays;.dbmaint.io.sleepMs delays i0];
+  i0+:1;
+  ];
+ if[not res`ok;'`$res`err];
+ res`v
+ }
+
+.dbmaint.io.cpTree:{[src;dst]
+ src:.dbmaint.carg src;
+ dst:.dbmaint.carg dst;
+ if[()~key src;:0#`];
+ if[src~key src;
+  .dbmaint.io.retry[{[s;d] d 1: read1 s}[src;];dst];
+  :enlist dst
+  ];
+ allF:.os.tree src;
+ files:select from allF where not child in parent;
+ files:select from files where {x~key x}@'fullPath;
+ sp:1_string src;
+ dp:1_string dst;
+ {[sp;dp;f]
+  fs:1_string f;
+  rel:(count sp)_fs;
+  t:hsym `$dp,rel;
+  .dbmaint.io.retry[{[s;d] d 1: read1 s}[f;];t];
+  t
+  }[sp;dp;] each files`fullPath
+ }
+
+.dbmaint.io.rmRetry:{[p]
+ p:.dbmaint.carg p;
+ if[()~key p;:()];
+ .dbmaint.io.retry[.dbmaint.rm;p]
+ }
+
+.dbmaint.io.cleanBak:{[hd;bakDir]
+ .dbmaint.io.rmRetry bakDir;
+ bakRoot:.Q.dd[hd;`.dbmaint_bak];
+ if[0=count key bakRoot;.dbmaint.io.rmRetry bakRoot];
+ }
+
+.dbmaint.type.valid:"bgxhijefcspmdznuvt*S"
+
+.dbmaint.type.validIdent:{[sym0]
+ if[(not -11h=type sym0) or null sym0;:0b];
+ s:string sym0;
+ if[(0=count s) or not (first s) in .Q.a,.Q.A;:0b];
+ (all s in .Q.a,.Q.A,.Q.n,"_") and not sym0 in .Q.res
+ }
+
+.dbmaint.type.charAtom:{[x]
+ if[-10h=type x;:x];
+ if[10h=type x;:$[0<count x;first x;"*"]];
+ if[-11h=type x;:$[null x;"*";first string x]];
+ first string x
+ }
+
+.dbmaint.type.nullVal:{[tc]
+ tc:.dbmaint.type.charAtom tc;
+ if[tc="*";:""];
+ if[tc="S";:`$()];
+ first tc$()
+ }
+
+d).dbmaint.type.nullVal
+ Return the typed kdb+ null/empty atom (or "" for *, `$() for S) for a single-char tipe code
+ q) .dbmaint.type.nullVal "f"
+
+.dbmaint.type.emptyVec:{[tc]
+ if[-10h<>type tc;tc:first string tc];
+ $[tc in "*S";();tc$()]
+ }
+
+.dbmaint.type.isNull:{[tc;vec]
+ if[0=count vec;:0#0b];
+ if[tc in "*S";:0=count each vec];
+ if[tc in "bx";:(count vec)#0b];
+ null vec
+ }
+
+.dbmaint.type.inferCol:{[v]
+ t:type v;
+ if[(20h<=t) and t<77h;:"s"];
+ if[0h=t;
+  if[0=count v;:"*"];
+  ts:type each v;
+  isSymL:(ts=11h) or (20h<=ts) and ts<77h;
+  isEmp:(ts=0h) and 0=count each v;
+  if[(any isSymL) and all isSymL or isEmp;:"S"];
+  :"*"
+  ];
+ if[(t>0h) and t<20h;:.Q.t t];
+ if[(t<0h) and t>-20h;:.Q.t abs t];
+ "*"
+ }
+
+d).dbmaint.type.inferCol
+ Infer the single-char schema tipe code for a kdb+ column vector
+ q) .dbmaint.type.inferCol 1.0 2.0
+
+.dbmaint.type.unenum:{[symVec;v]
+ t:type v;
+ if[(20h<=t) and t<77h;
+  :$[0<count symVec;symVec `long$v;value v]
+  ];
+ if[(0h=t) and 0<count v;
+  :{[symV;x] $[(20h<=type x) and type[x]<77h;$[0<count symV;symV `long$x;value x];x]}[symVec;] each v
+  ];
+ v
+ }
+
+.dbmaint.type.castAtom:{[tc;v]
+ tc:.dbmaint.type.charAtom tc;
+ if[(::)~v;:.dbmaint.type.nullVal tc];
+ if[tc="*";
+  if[10h=type v;:v];
+  if[-10h=type v;:enlist v];
+  if[11h=type v;:"," sv string v];
+  :string v
+  ];
+ if[tc="S";
+  if[11h=type v;:v];
+  if[-11h=type v;:enlist v];
+  if[10h=type v;:$[0=count v;`$();`$"," vs v]];
+  if[(0h=type v) and 0=count v;:`$()];
+  if[0h=type v;:`$v];
+  :enlist `$string v
+  ];
+ if[tc="s";
+  if[-11h=type v;:v];
+  if[10h=type v;:`$v];
+  if[-10h=type v;:`$enlist v];
+  if[0<=type v;'`.dbmaint.cast_failed];
+  :`$string v
+  ];
+ if[tc="c";
+  if[-10h=type v;:v];
+  if[10h=type v;:$[0=count v;" ";1=count v;first v;'`.dbmaint.cast_failed]];
+  if[0<=type v;'`.dbmaint.cast_failed];
+  :first string v
+  ];
+ if[tc="b";
+  if[-1h=type v;:v];
+  if[-10h=type v;v:enlist v];
+  if[10h=type v;
+   lv:lower trim v;
+   tSet:(enlist "1";"true";"1b";enlist "t";enlist "y");
+   fSet:(enlist "0";"false";"0b";enlist "f";enlist "n";"");
+   if[any lv~/:tSet;:1b];
+   if[any lv~/:fSet;:0b];
+   '`.dbmaint.cast_failed
+   ];
+  if[-11h=type v;:.dbmaint.type.castAtom["b";string v]];
+  if[0<=type v;'`.dbmaint.cast_failed];
+  :"b"$v
+  ];
+ if[-10h=type v;v:enlist v];
+ if[10h=type v;
+  if[0=count trim v;:.dbmaint.type.nullVal tc];
+  if[tc="x";
+   t0:lower trim v;
+   if[(2<count t0) or not all t0 in "0123456789abcdef";'`.dbmaint.cast_failed];
+   :first "X"$t0
+   ];
+  r:(upper tc)$v;
+  if[null r;'`.dbmaint.cast_failed];
+  :r
+  ];
+ if[-11h=type v;
+  if[null v;:.dbmaint.type.nullVal tc];
+  :.dbmaint.type.castAtom[tc;string v]
+  ];
+ if[0<=type v;'`.dbmaint.cast_failed];
+ r:@[{x$y}[tc];v;{`fail}];
+ if[`fail~r;'`.dbmaint.cast_failed];
+ if[(not null v) and (not tc in "bx") and null r;'`.dbmaint.cast_failed];
+ r
+ }
+
+.dbmaint.type.fillVec:{[tc;dv;n]
+ if[-10h<>type tc;tc:first string tc];
+ if[0=n;:.dbmaint.type.emptyVec tc];
+ v:$[(::)~dv;.dbmaint.type.nullVal tc;.dbmaint.type.castAtom[tc;dv]];
+ if[tc in "*S";:n#enlist v];
+ n#v
+ }
+
+.dbmaint.type.safeWiden:{[srcTipe;dstTipe]
+ if[srcTipe=dstTipe;:1b];
+ if[(srcTipe="b") and dstTipe in "xhijef";:1b];
+ if[(srcTipe="x") and dstTipe in "hijef";:1b];
+ if[(srcTipe="h") and dstTipe in "ijef";:1b];
+ if[(srcTipe="i") and dstTipe in "jef";:1b];
+ if[(srcTipe="j") and dstTipe in "f";:1b];
+ if[(srcTipe="e") and dstTipe in "f";:1b];
+ if[(srcTipe="d") and dstTipe in "pz";:1b];
+ if[(srcTipe="u") and dstTipe in "vt";:1b];
+ if[(srcTipe="v") and dstTipe in "t";:1b];
+ if[(srcTipe="c") and dstTipe="*";:1b];
+ 0b
+ }
+
+d).dbmaint.type.safeWiden
+ Return 1b if casting from srcTipe to dstTipe is a lossless kdb+ scalar widening
+ q) .dbmaint.type.safeWiden["i";"j"]
+
+.dbmaint.type.castCol:{[srcTipe;dstTipe;vec;opts]
+ o:$[99h=type opts;opts;()!()];
+ onErr:$[`onError in key o;o`onError;`fail];
+ if[10h=type onErr;onErr:`$onErr];
+ if[not onErr in `fail`null`default;'`.dbmaint.invalid_onError];
+ hasDef:`default in key o;
+ defVal:$[hasDef;o`default;(::)];
+ hasFn:$[`fn in key o;type[o`fn] in 100 104h;0b];
+ n:count vec;
+ / 1. optional custom transform function first
+ if[hasFn;
+  fres:@[{`ok`v`err!(1b;x y;"")}[o`fn];vec;{[e] `ok`v`err!(0b;::;e)}];
+  if[not fres`ok;:`ok`vec`coerced`err!(0b;();0j;fres`err)];
+  vec:fres`v;
+  if[n<>count vec;:`ok`vec`coerced`err!(0b;();0j;"fn_length_mismatch")];
+  srcTipe:.dbmaint.type.inferCol vec;
+  ];
+ if[0=n;:`ok`vec`coerced`err!(1b;.dbmaint.type.emptyVec dstTipe;0j;"")];
+ / un-enumerate if needed
+ vec:.dbmaint.type.unenum[`$();vec];
+ / 2. same type fast-path
+ if[srcTipe=dstTipe;
+  out:$[dstTipe="*";{$[10h=type x;x;-10h=type x;enlist x;string x]} each vec;
+        dstTipe="S";{$[11h=type x;x;-11h=type x;enlist x;0=count x;`$();`$x]} each vec;
+        vec];
+  :`ok`vec`coerced`err!(1b;out;0j;"")
+  ];
+ / 3. target '*' (string list)
+ if[dstTipe="*";
+  out:$[srcTipe="S";{"," sv string x} each vec;
+        srcTipe="c";enlist each vec;
+        srcTipe="*";vec;
+        string each vec];
+  :`ok`vec`coerced`err!(1b;out;0j;"")
+  ];
+ / 4. target 'S' (nested symbol list)
+ if[dstTipe="S";
+  out:$[srcTipe="s";enlist each vec;
+        srcTipe="*";{$[0=count x;`$();`$"," vs x]} each vec;
+        {enlist `$string x} each vec];
+  :`ok`vec`coerced`err!(1b;out;0j;"")
+  ];
+ / 5. target 's' (symbol)
+ if[dstTipe="s";
+  out:$[srcTipe="*";`$vec;
+        srcTipe="c";`$enlist each vec;
+        srcTipe="S";`$"," sv/:string each vec;
+        `$string vec];
+  :`ok`vec`coerced`err!(1b;out;0j;"")
+  ];
+ / 6. source '*' or 's' -> scalar dstTipe
+ if[srcTipe in "*s";
+  sv0:$[srcTipe="s";string vec;{$[-10h=type x;enlist x;x]} each vec];
+  if[dstTipe="c";
+   bad:1<count each sv0;
+   if[(any bad) and onErr=`fail;:`ok`vec`coerced`err!(0b;();sum bad;"string_too_long_for_char")];
+   out:{$[0=count x;" ";first x]} each sv0;
+   if[(any bad) and onErr=`null;out:@[out;where bad;:;" "]];
+   if[(any bad) and onErr=`default;
+    dv:.dbmaint.type.castAtom["c";defVal];
+    out:@[out;where bad;:;dv];
+    ];
+   :`ok`vec`coerced`err!(1b;out;sum bad;"")
+   ];
+  if[dstTipe="b";
+   lvs:{lower trim x} each sv0;
+   tSet:(enlist "1";"true";"1b";enlist "t";enlist "y");
+   fSet:(enlist "0";"false";"0b";enlist "f";enlist "n";"");
+   isT:{any x~/:y}[;tSet] each lvs;
+   isF:{any x~/:y}[;fSet] each lvs;
+   bad:not isT or isF;
+   if[(any bad) and onErr=`fail;:`ok`vec`coerced`err!(0b;();sum bad;"invalid_bool_string")];
+   out:isT;
+   if[(any bad) and onErr=`default;
+    dv:.dbmaint.type.castAtom["b";defVal];
+    out:@[out;where bad;:;dv];
+    ];
+   :`ok`vec`coerced`err!(1b;out;sum bad;"")
+   ];
+  if[dstTipe="x";
+   t0:lower trim each sv0;
+   isEmp:0=count each t0;
+   okHex:{(2>=count x) and all x in "0123456789abcdef"} each t0;
+   bad:(not isEmp) and not okHex;
+   if[(any bad) and onErr=`fail;:`ok`vec`coerced`err!(0b;();sum bad;"invalid_byte_string")];
+   out:{[s] if[0=count s;:0x00]; first "X"$s} each t0;
+   if[(any bad) and onErr=`null;out:@[out;where bad;:;0x00]];
+   if[(any bad) and onErr=`default;out:@[out;where bad;:;.dbmaint.type.castAtom["x";defVal]]];
+   :`ok`vec`coerced`err!(1b;out;sum bad;"")
+   ];
+  wasEmp:0=count each trim each sv0;
+  parsed:(upper dstTipe)$sv0;
+  bad:(not wasEmp) and null parsed;
+  if[(any bad) and onErr=`fail;:`ok`vec`coerced`err!(0b;();sum bad;"string_parse_failed")];
+  out:parsed;
+  if[(any bad) and onErr=`default;
+   dv:.dbmaint.type.castAtom[dstTipe;defVal];
+   out:@[out;where bad;:;dv];
+   ];
+  :`ok`vec`coerced`err!(1b;out;sum bad;"")
+  ];
+ / 7. source 'S' -> non-string/non-sym scalar (not directly castable without fn)
+ if[srcTipe="S";
+  if[onErr=`fail;:`ok`vec`coerced`err!(0b;();n;"cannot_cast_S_to_scalar")];
+  dv:$[onErr=`default;.dbmaint.type.castAtom[dstTipe;defVal];.dbmaint.type.nullVal dstTipe];
+  :`ok`vec`coerced`err!(1b;n#dv;n;"")
+  ];
+ / 8. scalar -> scalar standard kdb+ cast with overflow/narrowing & newly-null detection
+ srcNull:.dbmaint.type.isNull[srcTipe;vec];
+ cres:@[{`ok`v`err!(1b;x$y;"")}[dstTipe];vec;{[e] `ok`v`err!(0b;::;e)}];
+ if[not cres`ok;
+  if[onErr=`fail;:`ok`vec`coerced`err!(0b;();n;cres`err)];
+  dv:$[onErr=`default;.dbmaint.type.castAtom[dstTipe;defVal];.dbmaint.type.nullVal dstTipe];
+  :`ok`vec`coerced`err!(1b;n#dv;n;"")
+  ];
+ out:cres`v;
+ dstNull:.dbmaint.type.isNull[dstTipe;out];
+ bad:(not srcNull) and dstNull;
+ / detect narrowing integer overflow (e.g. long/float -> short/int)
+ if[(srcTipe in "ijef") and dstTipe="h";
+  rng:(not srcNull) and ((vec<-32766) or vec>32766);
+  bad:bad or rng;
+  ];
+ if[(srcTipe in "jef") and dstTipe="i";
+  rng:(not srcNull) and ((vec<-2147483646) or vec>2147483646);
+  bad:bad or rng;
+  ];
+ if[(srcTipe in "ef") and dstTipe="j";
+  rng:(not srcNull) and ((vec<-9.2e18) or vec>9.2e18);
+  bad:bad or rng;
+  ];
+ if[(any bad) and onErr=`fail;:`ok`vec`coerced`err!(0b;();sum bad;"scalar_cast_overflow_or_null")];
+ if[any bad;
+  dv:$[onErr=`default;.dbmaint.type.castAtom[dstTipe;defVal];.dbmaint.type.nullVal dstTipe];
+  out:@[out;where bad;:;dv];
+  ];
+ `ok`vec`coerced`err!(1b;out;sum bad;"")
+ }
+
+d).dbmaint.type.castCol
+ Smart kdb+ column caster supporting standard $, string parsing, sym un-enum, custom fn, and onError (`fail/`null/`default)
+ q) .dbmaint.type.castCol["*";"f";("1.5";"2.5");()!()]
+
+/ --- Shared schema-state & in-memory table op-applier ---
+
+.dbmaint.mem.normOps:{[ops]
+ if[99h=type ops;:enlist ops];
+ if[98h=type ops;:{x} each ops];
+ if[0h=type ops;:ops];
+ '`.dbmaint.invalid_ops
+ }
+
+.dbmaint.mem.emptyMeta:{
+ `column`tipe`rattr`hattr`defaults`storage`ptype!(`$();"";"";"";()!();`partition;`date)
+ }
+
+.dbmaint.mem.normMeta:{[m]
+ d:.dbmaint.mem.emptyMeta[],$[99h=type m;m;()!()];
+ if[10h=type d`column;d[`column]:`$"," vs d`column];
+ if[-11h=type d`column;d[`column]:enlist d`column];
+ if[-10h=type d`tipe;d[`tipe]:enlist d`tipe];
+ if[(0=count d`rattr) and 0<count d`column;d[`rattr]:count[d`column]#"*"];
+ if[-10h=type d`rattr;d[`rattr]:enlist d`rattr];
+ if[(0=count d`hattr) and 0<count d`column;d[`hattr]:count[d`column]#"*"];
+ if[-10h=type d`hattr;d[`hattr]:enlist d`hattr];
+ if[not 99h=type d`defaults;d[`defaults]:()!()];
+ if[99h=type d`storage;if[`type in key d`storage;d[`storage]:d[`storage]`type]];
+ if[10h=type d`storage;d[`storage]:`$d`storage];
+ if[10h=type d`ptype;d[`ptype]:`$d`ptype];
+ d
+ }
+
+.dbmaint.mem.insertPos:{[cs;op]
+ n:count cs;
+ if[`after in key op;
+  a:op`after; if[10h=type a;a:`$a];
+  idx:cs?a;
+  if[idx>=n;'`.dbmaint.unknown_column];
+  :idx+1
+  ];
+ if[`before in key op;
+  b:op`before; if[10h=type b;b:`$b];
+  idx:cs?b;
+  if[idx>=n;'`.dbmaint.unknown_column];
+  :idx
+  ];
+ n
+ }
+
+.dbmaint.mem.insertAt:{[lst;idx;v] (idx#lst),(enlist v),idx _ lst }
+.dbmaint.mem.insertCharAt:{[str;idx;ch] (idx#str),(enlist ch),idx _ str }
+
+.dbmaint.mem.applyOpMeta:{[m;op]
+ if[not 99h=type op;'`.dbmaint.invalid_op];
+ if[not `op in key op;'`.dbmaint.invalid_op];
+ kind:op`op;
+ if[10h=type kind;kind:`$kind];
+ cs:m`column; tp:m`tipe; ra:m`rattr; ha:m`hattr; defs:m`defaults; st:m`storage; pt:m`ptype;
+ if[kind=`addCol;
+  if[not all `col`tipe in key op;'`.dbmaint.invalid_op];
+  c:op`col; if[10h=type c;c:`$c];
+  if[not .dbmaint.type.validIdent c;'`.dbmaint.invalid_column_name];
+  if[c in cs;'`.dbmaint.column_exists];
+  if[(st=`partition) and c=pt;'`.dbmaint.reserved_partition_column];
+  t:op`tipe; if[10h=type t;t:first t]; if[-11h=type t;t:first string t];
+  if[not (-10h=type t) and t in .dbmaint.type.valid;'`.dbmaint.invalid_tipe];
+  r0:$[`rattr in key op;.dbmaint.type.charAtom op`rattr;"*"];
+  h0:$[`hattr in key op;.dbmaint.type.charAtom op`hattr;"*"];
+  if[not r0 in "*sgpu";'`.dbmaint.invalid_attr];
+  if[not h0 in "*spgSu";'`.dbmaint.invalid_attr];
+  pos:.dbmaint.mem.insertPos[cs;op];
+  cs:.dbmaint.mem.insertAt[cs;pos;c];
+  tp:.dbmaint.mem.insertCharAt[tp;pos;t];
+  ra:.dbmaint.mem.insertCharAt[ra;pos;r0];
+  ha:.dbmaint.mem.insertCharAt[ha;pos;h0];
+  if[`default in key op;
+   if[not (::)~op`default;
+    dv:.dbmaint.type.castAtom[t;op`default];
+    defs:.dbmaint.mem.dset[defs;c;dv];
+    ];
+   ];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+  ];
+ if[kind=`dropCol;
+  if[not `col in key op;'`.dbmaint.invalid_op];
+  c:op`col; if[10h=type c;c:`$c];
+  idx:cs?c;
+  if[idx>=count cs;'`.dbmaint.unknown_column];
+  if[1=count cs;'`.dbmaint.cannot_drop_last_column];
+  keep:(til count cs) except idx;
+  if[c in key defs;defs:(enlist c) _ defs];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs keep;tp keep;ra keep;ha keep;defs;st;pt)
+  ];
+ if[kind=`renameCol;
+  if[not all `oldCol`newCol in key op;'`.dbmaint.invalid_op];
+  oc:op`oldCol; if[10h=type oc;oc:`$oc];
+  nc:op`newCol; if[10h=type nc;nc:`$nc];
+  idx:cs?oc;
+  if[idx>=count cs;'`.dbmaint.unknown_column];
+  if[not .dbmaint.type.validIdent nc;'`.dbmaint.invalid_column_name];
+  if[nc=oc;:m];
+  if[nc in cs;'`.dbmaint.column_exists];
+  if[(st=`partition) and nc=pt;'`.dbmaint.reserved_partition_column];
+  cs:@[cs;idx;:;nc];
+  if[oc in key defs;
+   dv:defs oc;
+   defs:(enlist oc) _ defs;
+   defs:.dbmaint.mem.dset[defs;nc;dv];
+   ];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+  ];
+ if[kind=`castCol;
+  if[not all `col`tipe in key op;'`.dbmaint.invalid_op];
+  c:op`col; if[10h=type c;c:`$c];
+  idx:cs?c;
+  if[idx>=count cs;'`.dbmaint.unknown_column];
+  nt:op`tipe; if[10h=type nt;nt:first nt]; if[-11h=type nt;nt:first string nt];
+  if[not (-10h=type nt) and nt in .dbmaint.type.valid;'`.dbmaint.invalid_tipe];
+  tp:@[tp;idx;:;nt];
+  if[`default in key op;
+   if[not (::)~op`default;
+    defs:.dbmaint.mem.dset[defs;c;.dbmaint.type.castAtom[nt;op`default]];
+    ];
+   ];
+  if[(not `default in key op) and c in key defs;
+   rc:@[{`ok`v!(1b;.dbmaint.type.castAtom[x;y])}[nt;];defs c;{`ok`v!(0b;::)}];
+   defs:$[rc`ok;.dbmaint.mem.dset[defs;c;rc`v];(enlist c) _ defs];
+   ];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+  ];
+ if[kind=`setDefault;
+  if[not `col in key op;'`.dbmaint.invalid_op];
+  c:op`col; if[10h=type c;c:`$c];
+  idx:cs?c;
+  if[idx>=count cs;'`.dbmaint.unknown_column];
+  clr:$[`clear in key op;"b"$op`clear;0b];
+  isNullDef:$[`default in key op;(::)~op`default;0b];
+  if[clr or isNullDef;
+   if[c in key defs;defs:(enlist c) _ defs];
+   :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+   ];
+  if[not `default in key op;'`.dbmaint.invalid_op];
+  dv:.dbmaint.type.castAtom[tp idx;op`default];
+  defs:.dbmaint.mem.dset[defs;c;dv];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+  ];
+ if[kind=`setAttr;
+  if[not `col in key op;'`.dbmaint.invalid_op];
+  c:op`col; if[10h=type c;c:`$c];
+  idx:cs?c;
+  if[idx>=count cs;'`.dbmaint.unknown_column];
+  if[`rattr in key op;
+   r0:.dbmaint.type.charAtom op`rattr;
+   if[not r0 in "*sgpu";'`.dbmaint.invalid_attr];
+   ra:@[ra;idx;:;r0];
+   ];
+  if[`hattr in key op;
+   h0:.dbmaint.type.charAtom op`hattr;
+   if[not h0 in "*spgSu";'`.dbmaint.invalid_attr];
+   ha:@[ha;idx;:;h0];
+   ];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+  ];
+ if[kind=`reorderCols;
+  if[not `cols in key op;'`.dbmaint.invalid_op];
+  nc:op`cols;
+  if[10h=type nc;nc:`$"," vs nc];
+  if[0h=type nc;nc:`$nc];
+  if[(not 11h=type nc) or ((count nc)<>count cs) or not (all nc in cs) and (count nc)=count distinct nc;'`.dbmaint.invalid_reorder];
+  perm:cs?nc;
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(nc;tp perm;ra perm;ha perm;defs;st;pt)
+  ];
+ if[kind=`fnCol;
+  if[not all `col`fn in key op;'`.dbmaint.invalid_op];
+  c:op`col; if[10h=type c;c:`$c];
+  idx:cs?c;
+  if[idx>=count cs;'`.dbmaint.unknown_column];
+  if[not type[op`fn] in 100 104h;'`.dbmaint.invalid_op];
+  if[`tipe in key op;
+   nt:op`tipe; if[10h=type nt;nt:first nt]; if[-11h=type nt;nt:first string nt];
+   if[not (-10h=type nt) and nt in .dbmaint.type.valid;'`.dbmaint.invalid_tipe];
+   tp:@[tp;idx;:;nt];
+   ];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+  ];
+ if[kind=`copyCol;
+  if[not all `srcCol`dstCol in key op;'`.dbmaint.invalid_op];
+  sc:op`srcCol; if[10h=type sc;sc:`$sc];
+  dc:op`dstCol; if[10h=type dc;dc:`$dc];
+  sidx:cs?sc;
+  if[sidx>=count cs;'`.dbmaint.unknown_column];
+  if[not .dbmaint.type.validIdent dc;'`.dbmaint.invalid_column_name];
+  if[dc in cs;'`.dbmaint.column_exists];
+  if[(st=`partition) and dc=pt;'`.dbmaint.reserved_partition_column];
+  r0:$[`rattr in key op;.dbmaint.type.charAtom op`rattr;ra sidx];
+  h0:$[`hattr in key op;.dbmaint.type.charAtom op`hattr;"*"];
+  if[not r0 in "*sgpu";'`.dbmaint.invalid_attr];
+  if[not h0 in "*spgSu";'`.dbmaint.invalid_attr];
+  pos:.dbmaint.mem.insertPos[cs;op];
+  cs:.dbmaint.mem.insertAt[cs;pos;dc];
+  tp:.dbmaint.mem.insertCharAt[tp;pos;tp sidx];
+  ra:.dbmaint.mem.insertCharAt[ra;pos;r0];
+  ha:.dbmaint.mem.insertCharAt[ha;pos;h0];
+  if[`default in key op;
+   if[not (::)~op`default;
+    defs:.dbmaint.mem.dset[defs;dc;.dbmaint.type.castAtom[tp pos;op`default]];
+    ];
+   ];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;st;pt)
+  ];
+ if[kind=`convertStorage;
+  if[not `storage in key op;'`.dbmaint.invalid_op];
+  nst:op`storage; if[10h=type nst;nst:`$nst];
+  if[not (-11h=type nst) and nst in `partition`splay`flat;'`.dbmaint.invalid_storage];
+  if[(st=`partition) and nst in `splay`flat;
+   kp:$[`keepPartCol in key op;"b"$op`keepPartCol;1b];
+   if[kp and not pt in cs;
+    ptT:$[pt=`date;"d";pt=`month;"m";"j"];
+    cs:pt,cs; tp:ptT,tp; ra:"*",ra; ha:"*",ha;
+    ];
+   ];
+  if[(st in `splay`flat) and nst=`partition;
+   if[pt in cs;
+    idx:cs?pt;
+    if[1=count cs;'`.dbmaint.cannot_drop_last_column];
+    keep:(til count cs) except idx;
+    cs:cs keep; tp:tp keep; ra:ra keep; ha:ha keep;
+    if[pt in key defs;defs:(enlist pt) _ defs];
+    ];
+   ];
+  :`column`tipe`rattr`hattr`defaults`storage`ptype!(cs;tp;ra;ha;defs;nst;pt)
+  ];
+ '`.dbmaint.unknown_op
+ }
+
+.dbmaint.mem.dmerge:{[d1;d2]
+ a:$[(99h=type d1) and 0<count d1;d1;()!()];
+ b:$[(99h=type d2) and 0<count d2;d2;()!()];
+ ` _ (((1#`)!enlist (::)),a),b
+ }
+
+.dbmaint.mem.dset:{[d;k;v] .dbmaint.mem.dmerge[d;(enlist k)!enlist v] }
+
+.dbmaint.mem.applyOpTbl:{[tbl;m;op;opts]
+ o:$[99h=type opts;opts;()!()];
+ mNew:.dbmaint.mem.applyOpMeta[m;op];
+ kind:op`op; if[10h=type kind;kind:`$kind];
+ n:count tbl;
+ cs:m`column; tp:m`tipe; defs:m`defaults;
+ coerced:0j;
+ if[kind=`addCol;
+  c:op`col; if[10h=type c;c:`$c];
+  t:mNew[`tipe] mNew[`column]?c;
+  dv:$[`default in key op;op`default;(::)];
+  colVec:.dbmaint.type.fillVec[t;dv;n];
+  d:flip tbl;
+  d:d,(enlist c)!enlist colVec;
+  tbl:mNew[`column] xcols flip d;
+  :`tbl`meta`coerced!(tbl;mNew;0j)
+  ];
+ if[kind=`dropCol;
+  c:op`col; if[10h=type c;c:`$c];
+  tbl:![tbl;();0b;enlist c];
+  :`tbl`meta`coerced!(tbl;mNew;0j)
+  ];
+ if[kind=`renameCol;
+  oc:op`oldCol; if[10h=type oc;oc:`$oc];
+  nc:op`newCol; if[10h=type nc;nc:`$nc];
+  if[oc=nc;:`tbl`meta`coerced!(tbl;mNew;0j)];
+  d:flip tbl;
+  ks:key d;
+  ks:@[ks;ks?oc;:;nc];
+  tbl:flip ks!value d;
+  :`tbl`meta`coerced!(tbl;mNew;0j)
+  ];
+ if[kind=`castCol;
+  c:op`col; if[10h=type c;c:`$c];
+  idx:cs?c;
+  srcT:tp idx;
+  dstT:mNew[`tipe] idx;
+  cOpts:.dbmaint.mem.dmerge[o;op];
+  if[(not `default in key cOpts) and c in key mNew`defaults;
+   cOpts:.dbmaint.mem.dset[cOpts;`default;mNew[`defaults] c];
+   ];
+  cr:.dbmaint.type.castCol[srcT;dstT;tbl c;cOpts];
+  if[not cr`ok;'`.dbmaint.cast_failed];
+  coerced:cr`coerced;
+  d:flip tbl;
+  d[c]:cr`vec;
+  tbl:flip d;
+  :`tbl`meta`coerced!(tbl;mNew;coerced)
+  ];
+ if[kind=`setDefault;
+  c:op`col; if[10h=type c;c:`$c];
+  fillN:$[`fillNulls in key op;"b"$op`fillNulls;0b];
+  if[fillN and (0<n) and c in key mNew`defaults;
+   idx:mNew[`column]?c;
+   tc:mNew[`tipe] idx;
+   dv:mNew[`defaults] c;
+   v:tbl c;
+   nm:.dbmaint.type.isNull[tc;v];
+   if[any nm;
+    d:flip tbl;
+    d[c]:$[tc in "*S";@[v;where nm;:;count[where nm]#enlist dv];@[v;where nm;:;dv]];
+    tbl:flip d;
+    coerced:sum nm;
+    ];
+   ];
+  :`tbl`meta`coerced!(tbl;mNew;coerced)
+  ];
+ if[kind=`setAttr;
+  c:op`col; if[10h=type c;c:`$c];
+  / apply in-memory rattr safely (trap `s#/`p#/`u# if live rows are unsorted/non-unique)
+  if[`rattr in key op;
+   r0:.dbmaint.type.charAtom op`rattr;
+   d:flip tbl;
+   d[c]:$[r0="*";`#d c;r0 in "gspu";@[{(`$x)#y}[r0];d c;d c];d c];
+   tbl:flip d;
+   ];
+  :`tbl`meta`coerced!(tbl;mNew;0j)
+  ];
+ if[kind=`reorderCols;
+  tbl:mNew[`column] xcols tbl;
+  :`tbl`meta`coerced!(tbl;mNew;0j)
+  ];
+ if[kind=`fnCol;
+  c:op`col; if[10h=type c;c:`$c];
+  idx:cs?c;
+  dstT:mNew[`tipe] idx;
+  cOpts:.dbmaint.mem.dmerge[o;op];
+  cr:.dbmaint.type.castCol[tp idx;dstT;tbl c;cOpts];
+  if[not cr`ok;'`.dbmaint.cast_failed];
+  coerced:cr`coerced;
+  d:flip tbl;
+  d[c]:cr`vec;
+  tbl:flip d;
+  :`tbl`meta`coerced!(tbl;mNew;coerced)
+  ];
+ if[kind=`copyCol;
+  sc:op`srcCol; if[10h=type sc;sc:`$sc];
+  dc:op`dstCol; if[10h=type dc;dc:`$dc];
+  d:flip tbl;
+  v:d sc;
+  / detach copy so mutating dstCol never aliases srcCol
+  v:$[0=count v;v;v til count v];
+  d:d,(enlist dc)!enlist v;
+  tbl:mNew[`column] xcols flip d;
+  :`tbl`meta`coerced!(tbl;mNew;0j)
+  ];
+ if[kind=`convertStorage;
+  :`tbl`meta`coerced!(tbl;mNew;0j)
+  ];
+ '`.dbmaint.unknown_op
+ }
+
+.dbmaint.mem.alter:{[tbl;ops;opts]
+ o:$[99h=type opts;opts;()!()];
+ opsList:.dbmaint.mem.normOps ops;
+ m:$[`meta in key o;.dbmaint.mem.normMeta o`meta;
+   [mt:0!meta tbl;
+    tp:{$[x="S";"S";x in " C",(.Q.A except "S");"*";x]} each mt`t;
+    .dbmaint.mem.normMeta `column`tipe!(mt`c;tp)]];
+ curTbl:tbl;
+ curMeta:m;
+ totalCoerced:0j;
+ i0:0;
+ while[i0<count opsList;
+  step:.dbmaint.mem.applyOpTbl[curTbl;curMeta;opsList i0;o];
+  curTbl:step`tbl;
+  curMeta:step`meta;
+  totalCoerced+:step`coerced;
+  i0+:1;
+  ];
+ `tbl`meta`coerced!(curTbl;curMeta;totalCoerced)
+ }
+
+d).dbmaint.mem.alter
+ Apply an ordered list of schema-evolution ops to an in-memory kdb+ table and schema metadata dict, returning `tbl`meta`coerced
+ q) .dbmaint.mem.alter[([]a:1 2j);enlist `op`col`tipe`default!(`addCol;`b;"f";0.5);()!()]
+
+/ --- On-disk HDB table inspection, backup/rollback, alter, convertStorage, and col.* helpers ---
+
+.dbmaint.table.partDirs:{[hdbDir;ptype;tname]
+ hd:.dbmaint.carg hdbDir;
+ if[()~key hd;:0#`];
+ ks:key hd;
+ if[not 11h=type ks;:0#`];
+ isPart:{[hd;pt;k]
+  p:.Q.dd[hd;k];
+  ck:key p;
+  (11h=type ck) and (not `.d in ck) and .dbmaint.part.isPartDir[pt;k]
+  }[hd;ptype;] each ks;
+ pdirs:asc ks where isPart;
+ if[0=count pdirs;:0#`];
+ pdirs where {not ()~key .Q.dd[x;(y;z)]}[hd;;tname] each pdirs
+ }
+
+.dbmaint.table.dirToPart:{[ptype;pdirSym]
+ s:string pdirSym;
+ if[ptype=`date;:"D"$s];
+ if[ptype=`month;:"M"$s];
+ "J"$s
+ }
+
+.dbmaint.table.inspect:{[arg]
+ hd:.dbmaint.carg arg`hdbDir;
+ st:$[`storage in key arg;arg`storage;`partition];
+ if[10h=type st;st:`$st];
+ pt:$[`ptype in key arg;arg`ptype;`date];
+ tn:arg`tname;
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ symPath:.Q.dd[hd;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ if[st=`flat;
+  tp:.Q.dd[hd;tn];
+  if[not tp~key tp;:`exists`storage`parts`consistent`cols`tipes`drift`totalRows!(0b;`flat;0#`;1b;`$();"";flip`part`cols`tipes!(`$();();());0j)];
+  raw:get tp;
+  if[99h=type raw;if[98h=type key raw;raw:0!raw]];
+  cs:cols raw;
+  tps:{.dbmaint.type.inferCol x} each value flip raw;
+  :`exists`storage`parts`consistent`cols`tipes`drift`totalRows!(1b;`flat;enlist tn;1b;cs;tps;flip`part`cols`tipes!(`$();();());count raw)
+  ];
+ if[st=`splay;
+  td:.Q.dd[hd;tn];
+  if[not (11h=type key td) and `.d in key td;:`exists`storage`parts`consistent`cols`tipes`drift`totalRows!(0b;`splay;0#`;1b;`$();"";flip`part`cols`tipes!(`$();();());0j)];
+  cs:get .Q.dd[td;`.d];
+  tps:{.dbmaint.type.inferCol .dbmaint.part.readCol[x;.Q.dd[y;z]]}[symVec;td;] each cs;
+  cnt:$[0=count cs;0j;count get .Q.dd[td;first cs]];
+  :`exists`storage`parts`consistent`cols`tipes`drift`totalRows!(1b;`splay;enlist tn;1b;cs;tps;flip`part`cols`tipes!(`$();();());cnt)
+  ];
+ if[st=`partition;
+  pdirs:.dbmaint.table.partDirs[hd;pt;tn];
+  if[0=count pdirs;:`exists`storage`parts`consistent`cols`tipes`drift`totalRows!(0b;`partition;0#`;1b;`$();"";flip`part`cols`tipes!(`$();();());0j)];
+  info:{[hd;tn;symV;pd]
+   td:.Q.dd[hd;(pd;tn)];
+   cs:get .Q.dd[td;`.d];
+   tps:{.dbmaint.type.inferCol .dbmaint.part.readCol[x;.Q.dd[y;z]]}[symV;td;] each cs;
+   cnt:$[0=count cs;0j;count get .Q.dd[td;first cs]];
+   `part`cols`tipes`rows!(pd;cs;tps;cnt)
+   }[hd;tn;symVec;] each pdirs;
+  nonEmp:info where 0<info`rows;
+  refRow:first $[0<count nonEmp;nonEmp;info];
+  refC:refRow`cols;
+  refT:refRow`tipes;
+  driftRows:info where {[rc;rt;r]
+   if[not rc~r`cols;:1b];
+   if[rt~r`tipes;:0b];
+   / 0-row partitions store both '*' and 'S' as empty general list (); treat '*' as compatible with 'S' on 0-row parts
+   if[0=r`rows;:not all (rt=r`tipes) or (rt="S") and "*"=r`tipes];
+   1b
+   }[refC;refT;] each info;
+  drift:$[0=count driftRows;flip`part`cols`tipes!(`$();();());flip`part`cols`tipes!(driftRows`part;driftRows`cols;driftRows`tipes)];
+  :`exists`storage`parts`consistent`cols`tipes`drift`totalRows!(1b;`partition;pdirs;0=count driftRows;refC;refT;drift;sum info`rows)
+  ];
+ '`.dbmaint.invalid_storage
+ }
+
+d).dbmaint.table.inspect
+ Inspect on-disk HDB table schema across `partition, `splay, or `flat and report cross-partition drift and row counts
+ q) .dbmaint.table.inspect `hdbDir`storage`ptype`tname!(":data/hdb";`partition;`date;`trade)
+
+.dbmaint.table.isStructuralOp:{[op]
+ k:op`op; if[10h=type k;k:`$k];
+ k in `addCol`dropCol`renameCol`castCol`reorderCols`copyCol`convertStorage
+ }
+
+.dbmaint.table.needsFullRewrite:{[ops;mBefore;mAfter]
+ if[any {[op]
+  k:op`op; if[10h=type k;k:`$k];
+  if[k in `setAttr`convertStorage;:1b];
+  if[(k in `addCol`copyCol) and `hattr in key op;
+   :.dbmaint.type.charAtom[op`hattr] in "psSgu"
+   ];
+  0b
+  } each ops;:1b];
+ / if any op touches a hattr sort column (p/s/S/g) via cast/fn/fill/drop/rename
+ pCols:mBefore[`column] where mBefore[`hattr] in "psSgu";
+ if[0=count pCols;:0b];
+ any {[pCols;op]
+  k:op`op; if[10h=type k;k:`$k];
+  if[k in `castCol`fnCol`setDefault`dropCol;
+   c:op`col; if[10h=type c;c:`$c];
+   :c in pCols
+   ];
+  if[k=`renameCol;
+   oc:op`oldCol; if[10h=type oc;oc:`$oc];
+   :oc in pCols
+   ];
+  0b
+  }[pCols;] each ops
+ }
+
+.dbmaint.table.applyFastSplay:{[tdir;symFile;gz;mBefore;mAfter;ops;opts]
+ / Fast O(touched columns) migration on an existing splayed dir (or partition table dir)
+ / Only called when no sort/hattr rewrite is required; returns coerced row count
+ dCols:get .Q.dd[tdir;`.d];
+ symVec:get symFile;
+ n:$[0=count dCols;0j;count get .Q.dd[tdir;first dCols]];
+ curM:mBefore;
+ totalCoerced:0j;
+ i0:0;
+ while[i0<count ops;
+  op:ops i0;
+  k:op`op; if[10h=type k;k:`$k];
+  nextM:.dbmaint.mem.applyOpMeta[curM;op];
+  if[k=`addCol;
+   c:op`col; if[10h=type c;c:`$c];
+   t:nextM[`tipe] nextM[`column]?c;
+   h0:nextM[`hattr] nextM[`column]?c;
+   dv:$[`default in key op;op`default;(::)];
+   v:.dbmaint.type.fillVec[t;dv;n];
+   d:.dbmaint.part.enumVal[symFile;t;v];
+   if[(h0 in "pg") and 0<count d;d:(`$h0)#d];
+   .dbmaint.io.retry[{[p;g;val] (p,g) set val}[.Q.dd[tdir;c];gz;];d];
+   .dbmaint.io.retry[{[p;cs] p set cs}[.Q.dd[tdir;`.d];];nextM`column];
+   ];
+  if[k=`dropCol;
+   c:op`col; if[10h=type c;c:`$c];
+   .dbmaint.io.retry[{[p;cs] p set cs}[.Q.dd[tdir;`.d];];nextM`column];
+   .dbmaint.io.rmRetry .Q.dd[tdir;c];
+   ];
+  if[k=`renameCol;
+   oc:op`oldCol; if[10h=type oc;oc:`$oc];
+   nc:op`newCol; if[10h=type nc;nc:`$nc];
+   if[oc<>nc;
+    .dbmaint.io.retry[{[s;d] d 1: read1 s}[.Q.dd[tdir;oc];];.Q.dd[tdir;nc]];
+    .dbmaint.io.retry[{[p;cs] p set cs}[.Q.dd[tdir;`.d];];nextM`column];
+    .dbmaint.io.rmRetry .Q.dd[tdir;oc];
+    ];
+   ];
+  if[k=`reorderCols;
+   .dbmaint.io.retry[{[p;cs] p set cs}[.Q.dd[tdir;`.d];];nextM`column];
+   ];
+  if[k=`copyCol;
+   sc:op`srcCol; if[10h=type sc;sc:`$sc];
+   dc:op`dstCol; if[10h=type dc;dc:`$dc];
+   sidx:curM[`column]?sc;
+   h0:nextM[`hattr] nextM[`column]?dc;
+   $[h0=curM[`hattr] sidx;
+    .dbmaint.io.retry[{[s;d] d 1: read1 s}[.Q.dd[tdir;sc];];.Q.dd[tdir;dc]];
+    [rawV:.dbmaint.part.readCol[get symFile;.Q.dd[tdir;sc]];
+     d:.dbmaint.part.enumVal[symFile;curM[`tipe] sidx;rawV];
+     if[(h0 in "pgu") and 0<count d;d:(`$h0)#d];
+     .dbmaint.io.retry[{[p;g;val] (p,g) set val}[.Q.dd[tdir;dc];gz;];d]]];
+   .dbmaint.io.retry[{[p;cs] p set cs}[.Q.dd[tdir;`.d];];nextM`column];
+   ];
+  if[k in `castCol`fnCol;
+   c:op`col; if[10h=type c;c:`$c];
+   idx:curM[`column]?c;
+   srcT:curM[`tipe] idx;
+   dstT:nextM[`tipe] idx;
+   h0:nextM[`hattr] idx;
+   rawV:.dbmaint.part.readCol[get symFile;.Q.dd[tdir;c]];
+   cOpts:.dbmaint.mem.dmerge[opts;op];
+   if[(not `default in key cOpts) and c in key nextM`defaults;
+    cOpts:.dbmaint.mem.dset[cOpts;`default;nextM[`defaults] c];
+    ];
+   cr:.dbmaint.type.castCol[srcT;dstT;rawV;cOpts];
+   if[not cr`ok;'`.dbmaint.cast_failed];
+   totalCoerced+:cr`coerced;
+   d:.dbmaint.part.enumVal[symFile;dstT;cr`vec];
+   if[(h0 in "pg") and 0<count d;d:(`$h0)#d];
+   .dbmaint.io.retry[{[p;g;val] (p,g) set val}[.Q.dd[tdir;c];gz;];d];
+   ];
+  if[k=`setDefault;
+   c:op`col; if[10h=type c;c:`$c];
+   fillN:$[`fillNulls in key op;"b"$op`fillNulls;0b];
+   if[fillN and (0<n) and c in key nextM`defaults;
+    idx:nextM[`column]?c;
+    tc:nextM[`tipe] idx;
+    h0:nextM[`hattr] idx;
+    dv:nextM[`defaults] c;
+    rawV:.dbmaint.part.readCol[get symFile;.Q.dd[tdir;c]];
+    nm:.dbmaint.type.isNull[tc;rawV];
+    if[any nm;
+     newV:$[tc in "*S";@[rawV;where nm;:;count[where nm]#enlist dv];@[rawV;where nm;:;dv]];
+     d:.dbmaint.part.enumVal[symFile;tc;newV];
+     if[(h0 in "pg") and 0<count d;d:(`$h0)#d];
+     .dbmaint.io.retry[{[p;g;val] (p,g) set val}[.Q.dd[tdir;c];gz;];d];
+     totalCoerced+:sum nm;
+     ];
+    ];
+   ];
+  curM:nextM;
+  i0+:1;
+  ];
+ `rows`coerced!(n;totalCoerced)
+ }
+
+.dbmaint.table.convertStorage:{[arg;targetStorage;opts]
+ o:$[99h=type opts;opts;()!()];
+ hd:.dbmaint.carg arg`hdbDir;
+ tn:arg`tname;
+ curSt:$[`storage in key arg;arg`storage;`partition];
+ if[10h=type curSt;curSt:`$curSt];
+ tgtSt:$[10h=type targetStorage;`$targetStorage;targetStorage];
+ if[not (-11h=type tgtSt) and tgtSt in `partition`splay`flat;'`.dbmaint.invalid_storage];
+ pt:$[`ptype in key arg;arg`ptype;`date];
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ gz:$[`gz in key arg;arg`gz;17 1 0];
+ dryRun:$[`dryRun in key o;"b"$o`dryRun;0b];
+ keepBak:$[`keepBackup in key o;"b"$o`keepBackup;0b];
+ keepPartCol:$[`keepPartCol in key o;"b"$o`keepPartCol;1b];
+ mIn:.dbmaint.mem.normMeta `column`tipe`rattr`hattr`defaults`storage`ptype!(
+  arg`cols;
+  $[`tipeStr in key arg;arg`tipeStr;exec tipe from arg`tipe where tname=tn];
+  $[`rattrStr in key arg;arg`rattrStr;count[arg`cols]#"*"];
+  $[`hattrStr in key arg;arg`hattrStr;exec hattr from arg`hattr where tname=tn];
+  $[`defaults in key arg;arg`defaults;()!()];
+  curSt;pt);
+ opC:`op`storage`keepPartCol!(`convertStorage;tgtSt;keepPartCol);
+ mOut:.dbmaint.mem.applyOpMeta[mIn;opC];
+ if[curSt=tgtSt;
+  :`ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(1b;dryRun;curSt;tgtSt;mIn;mOut;0#`;0j;0j;"")
+  ];
+ symPath:.Q.dd[hd;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ / Discover existing on-disk data
+ ins:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(hd;curSt;pt;tn;symFile);
+ if[not ins`exists;
+  :`ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(1b;dryRun;curSt;tgtSt;mIn;mOut;0#`;0j;0j;"")
+  ];
+ / Phase 1: Read & validate full dataset before mutating disk
+ tbl:();
+ partsOut:0#`;
+ if[curSt=`partition;
+  pdirs:ins`parts;
+  tbl:raze {[hd;pt;tn;cs;symV;kp;pd]
+   pv:.dbmaint.table.dirToPart[pt;pd];
+   t0:.dbmaint.part.read[hd;pt;pv;tn;cs;symV];
+   if[kp;
+    d:flip t0;
+    d:((enlist pt)!enlist count[t0]#pv),d;
+    :flip d
+    ];
+   t0
+   }[hd;pt;tn;mIn`column;symVec;keepPartCol;] each pdirs;
+  partsOut:enlist tn;
+  ];
+ if[curSt=`splay;
+  tdir:.Q.dd[hd;tn];
+  tbl:flip mIn[`column]!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[symVec;tdir;] each mIn`column;
+  ];
+ if[curSt=`flat;
+  tbl:.dbmaint.table.flatRead[.Q.dd[hd;tn];mIn`column;symVec];
+  ];
+ / If target is partition, derive per-row partition scalars
+ partGroups:()!();
+ if[tgtSt=`partition;
+  nRows:count tbl;
+  pvals:$[`partCol in key o;
+   [pc:o`partCol; if[10h=type pc;pc:`$pc];
+    if[not pc in cols tbl;'`.dbmaint.unknown_column];
+    rawP:tbl pc;
+    / support timestamp -> date before casting to date/month/year
+    if[12h=type rawP;rawP:"d"$rawP];
+    if[15h=type rawP;rawP:"d"$rawP];
+    {.dbmaint.part.cast[x;y]}[pt;] each rawP];
+   `partVal in key o;
+   nRows#.dbmaint.part.cast[pt;o`partVal];
+   pt in cols tbl;
+   {.dbmaint.part.cast[x;y]}[pt;] each tbl pt;
+   '`.dbmaint.part_source_required];
+  / drop partition column from table if named after ptype
+  if[pt in cols tbl;tbl:![tbl;();0b;enlist pt]];
+  uParts:asc distinct pvals;
+  partsOut:{.dbmaint.part.dirName[x;y]}[pt;] each uParts;
+  partGroups:uParts!{[tbl;pvals;pv] tbl where pvals=pv}[tbl;pvals;] each uParts;
+  ];
+ if[tgtSt in `splay`flat;partsOut:enlist tn];
+ if[dryRun;
+  :`ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(1b;1b;curSt;tgtSt;mIn;mOut;partsOut;count tbl;0j;"")
+  ];
+ / Phase 2: Backup existing on-disk artifacts, apply conversion, rollback on any error
+ migTag:"conv_",string[tn],"_",string[.z.i],"_",string "j"$.z.P;
+ bakDir:.Q.dd[hd;(`.dbmaint_bak;`$migTag)];
+ if[symPath~key symPath;.dbmaint.io.cpTree[symPath;.Q.dd[bakDir;symFile]]];
+ if[curSt=`partition;
+  {[hd;bd;tn;pd] .dbmaint.io.cpTree[.Q.dd[hd;(pd;tn)];.Q.dd[bd;(pd;tn)]]}[hd;bakDir;tn;] each ins`parts;
+  ];
+ if[curSt in `splay`flat;
+  .dbmaint.io.cpTree[.Q.dd[hd;tn];.Q.dd[bakDir;tn]];
+  ];
+ tipeOut:2!([]tname:count[mOut`column]#tn;column:mOut`column;tipe:mOut`tipe);
+ hattrOut:2!([]tname:count[mOut`column]#tn;column:mOut`column;hattr:mOut`hattr);
+ wCtx:`hd`curSt`tgtSt`pt`tn`mOut`tipeOut`hattrOut`symFile`gz`arc`tbl`partGroups`parts!(hd;curSt;tgtSt;pt;tn;mOut;tipeOut;hattrOut;symFile;gz;$[`archiveDir in key arg;arg`archiveDir;""];tbl;partGroups;ins`parts);
+ wRes:@[{[ctx]
+  hd:ctx`hd; curSt:ctx`curSt; tgtSt:ctx`tgtSt; pt:ctx`pt; tn:ctx`tn;
+  mOut:ctx`mOut; tipeOut:ctx`tipeOut; hattrOut:ctx`hattrOut;
+  symFile:ctx`symFile; gz:ctx`gz; arc:ctx`arc;
+  if[tgtSt in `splay`flat;
+   if[curSt in `splay`flat;.dbmaint.io.rmRetry .Q.dd[hd;tn]];
+   wArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(tgtSt;1_string hd;pt;`;tn;mOut`column;tipeOut;hattrOut;symFile;gz;`replace;arc;0b);
+   .dbmaint.table.write[wArg;ctx`tbl];
+   if[curSt=`partition;
+    {.dbmaint.io.rmRetry .Q.dd[x;(y;z)]}[hd;;tn] each ctx`parts;
+    @[{.Q.chk x};hd;{()}];
+    ];
+   ];
+  if[tgtSt=`partition;
+   pg:ctx`partGroups;
+   {[ctx;pv;ptbl]
+    wArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(`partition;1_string ctx`hd;ctx`pt;pv;ctx`tn;ctx[`mOut]`column;ctx`tipeOut;ctx`hattrOut;ctx`symFile;ctx`gz;`replace;ctx`arc;0b);
+    .dbmaint.part.write[wArg;ptbl];
+    }[ctx]'[key pg;value pg];
+   .dbmaint.io.rmRetry .Q.dd[hd;tn];
+   @[{.Q.chk x};hd;{()}];
+   ];
+  `ok`err!(1b;"")
+  };wCtx;{[e] `ok`err!(0b;e)}];
+ if[not wRes`ok;
+  / Rollback from backup
+  if[tgtSt=`partition;
+   {[hd;tn;pd] .dbmaint.io.rmRetry .Q.dd[hd;(pd;tn)]}[hd;tn;] each partsOut;
+   ];
+  if[tgtSt in `splay`flat;.dbmaint.io.rmRetry .Q.dd[hd;tn]];
+  if[curSt=`partition;
+   {[hd;bd;tn;pd] .dbmaint.io.rmRetry .Q.dd[hd;(pd;tn)]; .dbmaint.io.cpTree[.Q.dd[bd;(pd;tn)];.Q.dd[hd;(pd;tn)]]}[hd;bakDir;tn;] each ins`parts;
+   ];
+  if[curSt in `splay`flat;
+   .dbmaint.io.cpTree[.Q.dd[bakDir;tn];.Q.dd[hd;tn]];
+   ];
+  if[not ()~key .Q.dd[bakDir;symFile];.dbmaint.io.cpTree[.Q.dd[bakDir;symFile];symPath]];
+  .dbmaint.io.cleanBak[hd;bakDir];
+  '`.dbmaint.migration_failed
+  ];
+ bakOut:$[keepBak;1_string bakDir;[.dbmaint.io.cleanBak[hd;bakDir];""]];
+ `ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(1b;0b;curSt;tgtSt;mIn;mOut;partsOut;count tbl;0j;bakOut)
+ }
+
+d).dbmaint.table.convertStorage
+ Convert an on-disk HDB table between `flat, `splay, and `partition layouts with pre-flight validation and automatic rollback
+ q) .dbmaint.table.convertStorage[arg;`splay;enlist[`keepPartCol]!enlist 1b]
+
+.dbmaint.table.alter:{[arg;ops;opts]
+ o:$[99h=type opts;opts;()!()];
+ opsList:.dbmaint.mem.normOps ops;
+ if[0=count opsList;'`.dbmaint.empty_ops];
+ hd:.dbmaint.carg arg`hdbDir;
+ tn:arg`tname;
+ st:$[`storage in key arg;arg`storage;`partition];
+ if[10h=type st;st:`$st];
+ pt:$[`ptype in key arg;arg`ptype;`date];
+ symFile:$[`symFile in key arg;arg`symFile;`sym];
+ gz:$[`gz in key arg;arg`gz;17 1 0];
+ dryRun:$[`dryRun in key o;"b"$o`dryRun;0b];
+ keepBak:$[`keepBackup in key o;"b"$o`keepBackup;0b];
+ hasPartsFilter:(`parts in key o) and not (::)~o`parts;
+ / Guard: structural DDL cannot use partial `parts filter on partitioned tables
+ if[hasPartsFilter and (st=`partition) and any .dbmaint.table.isStructuralOp each opsList;
+  '`.dbmaint.partial_structural_alter
+  ];
+ / Separate convertStorage if present (validate & execute atomically with rollback!)
+ hasConv:any {k:x`op; if[10h=type k;k:`$k]; k=`convertStorage} each opsList;
+ if[hasConv and 1<count opsList;
+  preOps:opsList where not {k:x`op; if[10h=type k;k:`$k]; k=`convertStorage} each opsList;
+  convOps:opsList where {k:x`op; if[10h=type k;k:`$k]; k=`convertStorage} each opsList;
+  if[1<count convOps;'`.dbmaint.multiple_convert_storage];
+  cOp:first convOps;
+  / Pre-flight dryRun of preOps first + validate convertStorage target & partCol/partVal BEFORE touching disk
+  rDry:.dbmaint.table.alter[arg;preOps;.dbmaint.mem.dset[o;`dryRun;1b]];
+  mMid:rDry`schemaAfter;
+  cOptsAll:.dbmaint.mem.dmerge[o;cOp];
+  mFinal:.dbmaint.mem.applyOpMeta[mMid;cOp];
+  tgtSt:mFinal`storage;
+  if[(st in `splay`flat) and (tgtSt=`partition) and 0<rDry`rowsAffected;
+   if[`partCol in key cOptsAll;
+    pc:cOptsAll`partCol; if[10h=type pc;pc:`$pc];
+    if[not pc in mMid`column;'`.dbmaint.unknown_column];
+    ];
+   if[(not `partCol in key cOptsAll) and (not `partVal in key cOptsAll) and not pt in mMid`column;
+    '`.dbmaint.part_source_required
+    ];
+   if[`partVal in key cOptsAll;.dbmaint.part.cast[pt;cOptsAll`partVal]];
+   ];
+  if[dryRun;
+   :`ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(
+     1b;1b;st;tgtSt;rDry`schemaBefore;mFinal;rDry`partsAffected;rDry`rowsAffected;rDry`coercedRows;"")
+   ];
+  / Live apply: keep r1's backup until r2 succeeds; roll back r1 if r2 fails!
+  r1:.dbmaint.table.alter[arg;preOps;.dbmaint.mem.dset[o;`keepBackup;1b]];
+  m1:r1`schemaAfter;
+  arg2:arg,`cols`tipeStr`rattrStr`hattrStr`defaults!(m1`column;m1`tipe;m1`rattr;m1`hattr;m1`defaults);
+  r2Try:@[{`ok`r`err!(1b;.dbmaint.table.convertStorage . x;"")};(arg2;cOp`storage;cOptsAll);{[e] `ok`r`err!(0b;()!();e)}];
+  if[not r2Try`ok;
+   if[0<count r1`backupDir;
+    bd1:hsym `$r1`backupDir;
+    symPath0:.Q.dd[hd;symFile];
+    if[st=`partition;
+     {[hd;bd;tn;pd] .dbmaint.io.rmRetry .Q.dd[hd;(pd;tn)]; .dbmaint.io.cpTree[.Q.dd[bd;(pd;tn)];.Q.dd[hd;(pd;tn)]]}[hd;bd1;tn;] each r1`partsAffected;
+     ];
+    if[st in `splay`flat;
+     .dbmaint.io.rmRetry .Q.dd[hd;tn];
+     .dbmaint.io.cpTree[.Q.dd[bd1;tn];.Q.dd[hd;tn]];
+     ];
+    if[not ()~key .Q.dd[bd1;symFile];.dbmaint.io.cpTree[.Q.dd[bd1;symFile];symPath0]];
+    .dbmaint.io.cleanBak[hd;bd1];
+    ];
+   '`$r2Try`err
+   ];
+  if[(not keepBak) and 0<count r1`backupDir;.dbmaint.io.cleanBak[hd;hsym `$r1`backupDir]];
+  r2:r2Try`r;
+  :`ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(
+    1b;0b;r1`storageBefore;r2`storageAfter;r1`schemaBefore;r2`schemaAfter;r2`partsAffected;r2`rowsAffected;r1[`coercedRows]+r2`coercedRows;r2`backupDir)
+  ];
+ if[hasConv;
+  cOp:first opsList;
+  :.dbmaint.table.convertStorage[arg;cOp`storage;.dbmaint.mem.dmerge[o;cOp]]
+  ];
+ / Build initial metadata from arg (or inspect disk if cols omitted)
+ symPath:.Q.dd[hd;symFile];
+ symVec:$[symPath~key symPath;get symPath;`$()];
+ ins:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(hd;st;pt;tn;symFile);
+ cs0:$[`cols in key arg;arg`cols;ins`cols];
+ tp0:$[`tipeStr in key arg;arg`tipeStr;
+       `tipe in key arg;exec tipe from arg`tipe where tname=tn;
+       ins`tipes];
+ ra0:$[`rattrStr in key arg;arg`rattrStr;count[cs0]#"*"];
+ ha0:$[`hattrStr in key arg;arg`hattrStr;
+       `hattr in key arg;exec hattr from arg`hattr where tname=tn;
+       count[cs0]#"*"];
+ defs0:$[`defaults in key arg;arg`defaults;()!()];
+ mBefore:.dbmaint.mem.normMeta `column`tipe`rattr`hattr`defaults`storage`ptype!(cs0;tp0;ra0;ha0;defs0;st;pt);
+ / Phase 1A: Validate ops sequentially against schema metadata
+ mAfter:mBefore;
+ i0:0;
+ while[i0<count opsList;
+  mAfter:.dbmaint.mem.applyOpMeta[mAfter;opsList i0];
+  i0+:1;
+  ];
+ / Determine target partitions/units
+ targetParts:$[not ins`exists;0#`;
+   st in `splay`flat;enlist tn;
+   hasPartsFilter;[
+    fp:$[11h=type o`parts;o`parts;
+         -11h=type o`parts;enlist o`parts;
+         {.dbmaint.part.dirName[x;y]}[pt;] each (),o`parts];
+    ins[`parts] inter fp];
+   ins`parts];
+ / If no on-disk data exists yet, return metadata-only success
+ if[0=count targetParts;
+  :`ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(1b;dryRun;st;st;mBefore;mAfter;0#`;0j;0j;"")
+  ];
+ / Phase 1B: Pre-flight simulate ops on EVERY target partition/table before touching disk
+ totalRows:0j;
+ totalCoerced:0j;
+ flatResult:();
+ if[st=`flat;
+  ftbl:.dbmaint.table.flatRead[.Q.dd[hd;tn];mBefore`column;symVec];
+  fr:.dbmaint.mem.alter[ftbl;opsList;.dbmaint.mem.dset[o;`meta;mBefore]];
+  flatResult:fr`tbl;
+  totalRows:count ftbl;
+  totalCoerced:fr`coerced;
+  ];
+ if[st=`splay;
+  tdir:.Q.dd[hd;tn];
+  stbl:flip mBefore[`column]!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[symVec;tdir;] each mBefore`column;
+  sr:.dbmaint.mem.alter[stbl;opsList;.dbmaint.mem.dset[o;`meta;mBefore]];
+  totalRows:count stbl;
+  totalCoerced:sr`coerced;
+  ];
+ if[st=`partition;
+  pIdx:0;
+  while[pIdx<count targetParts;
+   pd:targetParts pIdx;
+   pv:.dbmaint.table.dirToPart[pt;pd];
+   ptbl:.dbmaint.part.read[hd;pt;pv;tn;mBefore`column;symVec];
+   pr:.dbmaint.mem.alter[ptbl;opsList;.dbmaint.mem.dset[o;`meta;mBefore]];
+   totalRows+:count ptbl;
+   totalCoerced+:pr`coerced;
+   pIdx+:1;
+   ];
+  ];
+ if[dryRun;
+  :`ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(1b;1b;st;st;mBefore;mAfter;targetParts;totalRows;totalCoerced;"")
+  ];
+ / Phase 2: Backup affected files, apply migration, rollback on any error
+ migTag:"alt_",string[tn],"_",string[.z.i],"_",string "j"$.z.P;
+ bakDir:.Q.dd[hd;(`.dbmaint_bak;`$migTag)];
+ if[symPath~key symPath;.dbmaint.io.cpTree[symPath;.Q.dd[bakDir;symFile]]];
+ if[st=`partition;
+  {[hd;bd;tn;pd] .dbmaint.io.cpTree[.Q.dd[hd;(pd;tn)];.Q.dd[bd;(pd;tn)]]}[hd;bakDir;tn;] each targetParts;
+  ];
+ if[st in `splay`flat;
+  .dbmaint.io.cpTree[.Q.dd[hd;tn];.Q.dd[bakDir;tn]];
+  ];
+ fullRewrite:.dbmaint.table.needsFullRewrite[opsList;mBefore;mAfter];
+ tipeAfter:2!([]tname:count[mAfter`column]#tn;column:mAfter`column;tipe:mAfter`tipe);
+ hattrAfter:2!([]tname:count[mAfter`column]#tn;column:mAfter`column;hattr:mAfter`hattr);
+ arc:$[`archiveDir in key arg;arg`archiveDir;""];
+ symFile set symVec;
+ aCtx:`hd`st`pt`tn`mBefore`mAfter`tipeAfter`hattrAfter`symFile`symPath`gz`arc`opsList`o`targetParts`fullRewrite`flatResult!(hd;st;pt;tn;mBefore;mAfter;tipeAfter;hattrAfter;symFile;symPath;gz;arc;opsList;o;targetParts;fullRewrite;flatResult);
+ wRes:@[{[ctx]
+  hd:ctx`hd; st:ctx`st; pt:ctx`pt; tn:ctx`tn;
+  mBefore:ctx`mBefore; mAfter:ctx`mAfter; tipeAfter:ctx`tipeAfter; hattrAfter:ctx`hattrAfter;
+  symFile:ctx`symFile; symPath:ctx`symPath; gz:ctx`gz; arc:ctx`arc;
+  opsList:ctx`opsList; o:ctx`o; targetParts:ctx`targetParts; fullRewrite:ctx`fullRewrite;
+  if[st=`flat;
+   wArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(`flat;1_string hd;pt;`;tn;mAfter`column;tipeAfter;hattrAfter;symFile;gz;`replace;arc;0b);
+   .dbmaint.table.flatWrite[wArg;ctx`flatResult];
+   :`ok`err!(1b;"")
+   ];
+  if[st=`splay;
+   tdir:.Q.dd[hd;tn];
+   $[fullRewrite;
+    [symV:get symFile;
+     stbl:flip mBefore[`column]!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[symV;tdir;] each mBefore`column;
+     sr:.dbmaint.mem.alter[stbl;opsList;.dbmaint.mem.dset[o;`meta;mBefore]];
+     wArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(`splay;1_string hd;pt;`;tn;mAfter`column;tipeAfter;hattrAfter;symFile;gz;`replace;arc;0b);
+     .dbmaint.table.splayWrite[wArg;sr`tbl]];
+    [.dbmaint.table.applyFastSplay[tdir;symFile;gz;mBefore;mAfter;opsList;o];
+     if[0<count get symFile;symPath set get symFile];
+     .dbmaint.part.archiveSym[enlist[`archiveDir]!enlist arc;.dbmaint.part.dirName[`date;.z.D];symFile]]];
+   :`ok`err!(1b;"")
+   ];
+  / partitioned
+  pIdx:0;
+  while[pIdx<count targetParts;
+   pd:targetParts pIdx;
+   pv:.dbmaint.table.dirToPart[pt;pd];
+   tdir:.Q.dd[hd;(pd;tn)];
+   $[fullRewrite;
+    [symV:get symFile;
+     ptbl:.dbmaint.part.read[hd;pt;pv;tn;mBefore`column;symV];
+     pr:.dbmaint.mem.alter[ptbl;opsList;.dbmaint.mem.dset[o;`meta;mBefore]];
+     wArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(`partition;1_string hd;pt;pv;tn;mAfter`column;tipeAfter;hattrAfter;symFile;gz;`replace;arc;0b);
+     .dbmaint.part.write[wArg;pr`tbl]];
+    [.dbmaint.table.applyFastSplay[tdir;symFile;gz;mBefore;mAfter;opsList;o];
+     if[0<count get symFile;symPath set get symFile]]];
+   pIdx+:1;
+   ];
+  if[not fullRewrite;
+   if[0<count get symFile;
+    .dbmaint.part.archiveSym[enlist[`archiveDir]!enlist arc;last targetParts;symFile];
+    ];
+   ];
+  @[{.Q.chk x};hd;{()}];
+  `ok`err!(1b;"")
+  };aCtx;{[e] `ok`err!(0b;e)}];
+ if[not wRes`ok;
+  / Rollback from backup
+  if[st=`partition;
+   {[hd;bd;tn;pd] .dbmaint.io.rmRetry .Q.dd[hd;(pd;tn)]; .dbmaint.io.cpTree[.Q.dd[bd;(pd;tn)];.Q.dd[hd;(pd;tn)]]}[hd;bakDir;tn;] each targetParts;
+   ];
+  if[st in `splay`flat;
+   .dbmaint.io.rmRetry .Q.dd[hd;tn];
+   .dbmaint.io.cpTree[.Q.dd[bakDir;tn];.Q.dd[hd;tn]];
+   ];
+  if[not ()~key .Q.dd[bakDir;symFile];.dbmaint.io.cpTree[.Q.dd[bakDir;symFile];symPath]];
+  .dbmaint.io.cleanBak[hd;bakDir];
+  '`.dbmaint.migration_failed
+  ];
+ bakOut:$[keepBak;1_string bakDir;[.dbmaint.io.cleanBak[hd;bakDir];""]];
+ `ok`dryRun`storageBefore`storageAfter`schemaBefore`schemaAfter`partsAffected`rowsAffected`coercedRows`backupDir!(1b;0b;st;st;mBefore;mAfter;targetParts;totalRows;totalCoerced;bakOut)
+ }
+
+d).dbmaint.table.alter
+ Execute an atomic batch of schema-evolution ops across `partition, `splay, or `flat HDB tables with pre-flight validation, staging backup/rollback, and optional dryRun
+ q) .dbmaint.table.alter[arg;enlist `op`col`tipe`default!(`addCol;`fee;"f";0.001);()!()]
+
+/ --- Ergonomic single-op .dbmaint.col.* wrappers ---
+
+.dbmaint.col.add:{[arg;col;tipe;defaultVal]
+ op:`op`col`tipe`default!(`addCol;col;tipe;defaultVal);
+ .dbmaint.table.alter[arg;enlist op;()!()]
+ }
+
+d).dbmaint.col.add
+ Add a new column with type and default fill value across all partitions (or splay/flat table)
+ q) .dbmaint.col.add[arg;`fee;"f";0.001]
+
+.dbmaint.col.drop:{[arg;col]
+ .dbmaint.table.alter[arg;enlist `op`col!(`dropCol;col);()!()]
+ }
+
+d).dbmaint.col.drop
+ Drop a column across all partitions (or splay/flat table)
+ q) .dbmaint.col.drop[arg;`obsolete]
+
+.dbmaint.col.rename:{[arg;oldCol;newCol]
+ .dbmaint.table.alter[arg;enlist `op`oldCol`newCol!(`renameCol;oldCol;newCol);()!()]
+ }
+
+d).dbmaint.col.rename
+ Rename a column across all partitions (or splay/flat table)
+ q) .dbmaint.col.rename[arg;`px;`price]
+
+.dbmaint.col.cast:{[arg;col;newTipe;opts]
+ o:$[99h=type opts;opts;()!()];
+ op:(`op`col`tipe!(`castCol;col;newTipe)),o;
+ .dbmaint.table.alter[arg;enlist op;o]
+ }
+
+d).dbmaint.col.cast
+ Cast a column to newTipe across all partitions (or splay/flat table), supporting fn, onError (`fail/`null/`default), and default
+ q) .dbmaint.col.cast[arg;`size;"j";()!()]
+
+.dbmaint.col.fn:{[arg;col;fn;opts]
+ o:$[99h=type opts;opts;()!()];
+ op:(`op`col`fn!(`fnCol;col;fn)),o;
+ .dbmaint.table.alter[arg;enlist op;o]
+ }
+
+d).dbmaint.col.fn
+ Apply a column transform function across partitions (or splay/flat table), optionally changing column type via `tipe in opts
+ q) .dbmaint.col.fn[arg;`price;{x*100};()!()]
+
+.dbmaint.col.copy:{[arg;srcCol;dstCol]
+ .dbmaint.table.alter[arg;enlist `op`srcCol`dstCol!(`copyCol;srcCol;dstCol);()!()]
+ }
+
+d).dbmaint.col.copy
+ Duplicate an existing column to dstCol across all partitions (or splay/flat table)
+ q) .dbmaint.col.copy[arg;`price;`raw_price]
+
+.dbmaint.col.fill:{[arg;col;val]
+ .dbmaint.table.alter[arg;enlist `op`col`default`fillNulls!(`setDefault;col;val;1b);()!()]
+ }
+
+d).dbmaint.col.fill
+ Fill null/empty entries in a column with val across all partitions (or splay/flat table)
+ q) .dbmaint.col.fill[arg;`fee;0.0]
+
+.dbmaint.col.setAttr:{[arg;col;hattr]
+ .dbmaint.table.alter[arg;enlist `op`col`hattr!(`setAttr;col;hattr);()!()]
+ }
+
+d).dbmaint.col.setAttr
+ Set or clear the on-disk hattr (*, s, p, g, S, u) on a column and re-sort if needed
+ q) .dbmaint.col.setAttr[arg;`sym;"p"]
+
+.dbmaint.col.reorder:{[arg;newCols]
+ .dbmaint.table.alter[arg;enlist `op`cols!(`reorderCols;newCols);()!()]
+ }
+
+d).dbmaint.col.reorder
+ Reorder columns across all partitions (or splay/flat table)
+ q) .dbmaint.col.reorder[arg;`time`sym`price`size]

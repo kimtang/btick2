@@ -30,16 +30,43 @@ On commit, `bf` delegates to `.dbmaint.table.write`, clears memory, and publishe
 
 ## Public API
 
+### Service & Dynamic Tables
+
 | Function | Purpose |
 | --- | --- |
-| `.bf.summary[]` | Service summary (`hdb`, `env`, `partition`, `tables`, `pendingTables`, `allowDynamic`, `schemaDir`, `openJobs`, `totalJobs`) |
+| `.bf.summary[]` | Service summary (`hdb`, `env`, `partition`, `tables`, `pendingTables`, `allowDynamic`, `allowAlter`, `schemaDir`, `openJobs`, `totalJobs`, `totalMigrations`) |
 | `.bf.status[]` | Full `.bf.jobs` audit table |
-| `.bf.tables[]` | Managed table inventory (`tname`, `storage`, `status`, `schemaFile`, `column`, `tipe`, `rattr`, `hattr`, `tick`, `rdb`, `hdb`, `replay`) |
+| `.bf.migrations[]` | Full `.bf.migrations` schema-evolution audit table |
+| `.bf.tables[]` | Managed table inventory (`tname`, `storage`, `status`, `schemaFile`, `column`, `tipe`, `rattr`, `hattr`, `defaults`, `tick`, `rdb`, `hdb`, `replay`) |
 | `.bf.define[tname;schemaOrSample;opts]` | Register (or re-define while `pending`) a dynamic table from a schema dict or sample kdb+ table |
 | `.bf.accept[tnameOrDict]` | Promote a `pending` table to `accepted`, write `<schemaDir>/<tname>.json`, and broadcast `.tick.add.schema` on `bus` |
 | `.bf.drop[tname;opts]` | Drop a `pending` table from `bf` (`deleteHdb: 1b` also deletes on-disk HDB data and reloads `hdb`) |
-| `.bf.register[tname;part;opts]` | Open a backfill job (`part` coerced for `partition`, `` ` `` for `splay`/`flat`; `opts` = mode or dict with `mode`/`allowEmpty`) |
-| `.bf.push[jobId;data]` | Validate and append a table, keyed table, dict, or column list into the job's staging table |
+
+### Schema Evolution (`allowAlter`, default `1b`)
+
+| Function | Purpose |
+| --- | --- |
+| `.bf.alter[tname;ops;opts]` | Atomic batch schema migration across `pending`/`accepted`/`static` tables (`dryRun`, `onError`, `parts`, `keepBackup`, `writeJson`, `broadcast`) |
+| `.bf.addCol[tname;col;tipe;opts]` | Add column (`default`, `rattr`, `hattr`, `after`/`before`, `dryRun`) and migrate HDB |
+| `.bf.renameCol[tname;oldCol;newCol;opts]` | Rename column across metadata, HDB, JSON, and live plant |
+| `.bf.castCol[tname;col;newTipe;opts]` | Change column type (`fn`, `onError: \`fail\|\`null\|\`default`, `default`) with pre-flight validation |
+| `.bf.dropCol[tname;col;opts]` | Drop column across metadata, HDB, JSON, and live plant |
+| `.bf.setDefault[tname;col;val;opts]` | Set/clear persistent default (`fillNulls: 1b` backfills existing HDB nulls; `clear: 1b` removes default) |
+| `.bf.setAttr[tname;col;opts]` | Update `rattr` and/or `hattr` (re-sorting on-disk HDB if needed) |
+| `.bf.reorderCols[tname;newCols;opts]` | Reorder columns across metadata, HDB, JSON, and live plant |
+| `.bf.fnCol[tname;col;fn;opts]` | Apply custom transform function in place (`newTipe`, `onError`, optional `parts` filter) |
+| `.bf.copyCol[tname;srcCol;dstCol;opts]` | Duplicate an existing column (`after`/`before`, `rattr`, `hattr`, `default`) |
+| `.bf.convertStorage[tname;targetStorage;opts]` | Convert HDB storage layout between `` `flat ``, `` `splay ``, and `` `partition `` (`keepPartCol`, `partCol`, `partVal`) |
+| `.bf.diffSchema[tname;schemaOrSample;opts]` | Dry-run schema diff returning inferred op plan (`renames`, `requiresAllowDrop`) |
+| `.bf.redefine[tname;schemaOrSample;opts]` | Declarative schema evolution (diffs & migrates; blocks implicit drops on disk/accepted tables unless `allowDrop: 1b`) |
+| `.bf.inspect[tname]` | Compare registered `bf` schema against on-disk HDB partitions & detect drift |
+
+### Backfill Ingestion (with Opt-In Push Evolution)
+
+| Function | Purpose |
+| --- | --- |
+| `.bf.register[tname;part;opts]` | Open a backfill job (`part` coerced for `partition`, `` ` `` for `splay`/`flat`; `opts` = mode or dict with `mode`, `allowEmpty`, and opt-in evolution `evolve: 1b` or granular `missingCols: \`error\|\`default`, `extraCols: \`error\|\`drop\|\`addCol`, `typeCoerce: \`error\|\`safeCast`) |
+| `.bf.push[jobId;data]` | Validate (or evolve per job opts) and append a table, keyed table, dict, or column list into the job's staging table |
 | `.bf.commit[jobId]` | Persist staged rows via `.dbmaint.table.write`, clear memory, and broadcast `.hdb.reload` |
 | `.bf.reject[jobId;reason]` | Discard staged rows, clear memory, and mark job rejected |
 | `.bf.abort[tname;reason]` | Force-reject the open job for `tname` to release its lock |

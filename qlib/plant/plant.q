@@ -57,6 +57,7 @@ d).plant.list
    tname:$[`tname in key s;`$s`tname;`$ -5_string f];
    s:`tname _ s;
    cur:$[tname in key sc;sc tname;()!()];
+   if[(`defaults in key s) and `defaults in key cur;cur:`defaults _ cur];
    .plant.dset[sc;tname;.util.deepMerge[cur;s]]
    }[;edir]/[schObj;files];
   envObj:.plant.dset[envObj;`schema;schObj];
@@ -206,7 +207,7 @@ d).plant.process
 .plant.schema:{[arg0]
  pe:.plant.parseEnvs arg0`jobj;
  global:pe`global; env0:pe`env0;
- empty:flip`env`tname`column`tipe`rattr`hattr`tick`rdb`hdb`replay`upd`storage!(`$();`$();();();();();();();();();();());
+ empty:flip`env`tname`column`tipe`rattr`hattr`tick`rdb`hdb`replay`upd`storage`defaults!(`$();`$();();();();();();();();();();();());
  if[0=count env0;:empty];
  allEnv:.util.ctablen[4] env0;
  schemas:update sym:{x[0],2_x}@'sym from select from allEnv where (2<count each sym), sym[;1]=`schema;
@@ -225,10 +226,12 @@ d).plant.process
  default:default,select sym:.[sym;(::;2);:;`replay],v:count[i]#enlist `default from columns;
  default:default,select sym:.[sym;(::;2);:;`upd],v:count[i]#(::) from columns;
  default:default,select sym:.[sym;(::;2);:;`storage],v:{[ep;s] `type`mode`partitionCol`partAttrCol`sortCol!(`partition;`auto;ep s 0;`sym;`time)}[envPart]@'sym from columns;
+ default:default,select sym:.[sym;(::;2);:;`defaults],v:count[i]#enlist (()!()) from columns;
  schemas:.tidyq.dcast[;"env,tname";"%col% ~~ cval"] select env:sym[;0],tname:sym[;1],col:sym[;2],cval:v from 0!select by sym from default,schemas;
  fnc:{[mode;env;x] @[x;;:;.Q.dd[env]mode] where `default=x:(),x};
  schemas:update tick:fnc'[`tick;env;tick],rdb:fnc'[`rdb;env;rdb],hdb:fnc'[`hdb;env;hdb],replay:fnc'[`replay;env;replay] from schemas;
- schemas:update column:`${"," vs x}@'column from schemas
+ schemas:update column:`${"," vs x}@'column from schemas;
+ schemas:update defaults:{[cs;d] if[(not 99h=type d) or 0=count d;:()!()]; ks:key[d] inter cs; if[0=count ks;:()!()]; ks!d ks}'[column;defaults] from schemas
  }
 
 d).plant.schema
@@ -266,11 +269,17 @@ d).plant.schema
  if[0<count badPart;
   errs,:{.bt.print["invalid partition '%partition%' on %luid% (expected: date, month, year, int)"] x}@'badPart;
   ];
- / schema column vs tipe length check
+ / schema column vs tipe length check & defaults check
  if[0<count schema;
   badSch:select from schema where (count each column) <> count each tipe;
   if[0<count badSch;
    errs,:{.bt.print["schema %env%.%tname%: column count (%cc%) <> tipe length (%tc%)"] x,`cc`tc!(count x`column;count x`tipe)}@'badSch;
+   ];
+  if[`defaults in cols schema;
+   badDef:select from schema where {not 99h=type x} each defaults;
+   if[0<count badDef;
+    errs,:{.bt.print["schema %env%.%tname%: defaults must be a JSON object/dictionary"] x}@'badDef;
+    ];
    ];
   ];
  / warnings: setPort without explicit port

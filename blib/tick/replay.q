@@ -16,7 +16,82 @@ upd0:{[i;tname;data]
  tname insert `int xcols update int:"i"$i from data;
  }
 
-ipd:{[tname;data]}
+.tick.appliedAlters:0#0Ng
+.tick.pendingAlters:()
+.tick.curLogDate:0nd
+
+.tick.applyAlterReplay:{[a]
+ if[not 99h=type a;:0b];
+ if[not all `env`tname`schema`ops in key a;:0b];
+ if[not `appliedAlters in key `.tick;.tick.appliedAlters:0#0Ng];
+ p0:$[`proc in key `.tick;.tick.proc;$[`proc in key `.self;.self.proc;()!()]];
+ luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
+ env0:$[(99h=type p0) and `env in key p0;p0`env;`];
+ if[(not null env0) and not env0=a`env;:0b];
+ r:a`schema;
+ if[(not null luid0) and `replay in key r;
+  if[not luid0 in (),r`replay;:0b];
+  ];
+ uid0:$[`alterUid in key a;a`alterUid;0Ng];
+ if[(not null uid0) and uid0 in .tick.appliedAlters;:0b];
+ tn:a`tname;
+ oldRows:select from .tick.schemas where tname=tn;
+ opsList:.dbmaint.mem.normOps a`ops;
+ memOps:opsList where not {k:x`op; if[10h=type k;k:`$k]; k=`convertStorage} each opsList;
+ if[0<count oldRows;
+  oldRow:first oldRows;
+  / 1. migrate in-memory int-prefixed staging table
+  if[tn in tables[];
+   tn set .tick.applyAlterTbl[get tn;oldRow;a`ops;1b];
+   ];
+  / 2. migrate any already-flushed on-disk staging splay under <hdbPath>/staging/<dt>/<tn>/
+  if[(0<count memOps) and (`hdbPath in key `.tick) and not null .tick.curLogDate;
+   stDir:.Q.dd[.tick.hdbPath;`staging,.tick.curLogDate];
+   stTblPath:.Q.dd[stDir;tn];
+   if[(11h=type key stTblPath) and `.d in key stTblPath;
+    stCols:`int,oldRow`column;
+    stTipe:"i",oldRow`tipe;
+    stHattr:"*",count[oldRow`column]#"*";
+    stArg:`storage`hdbDir`ptype`tname`cols`tipeStr`hattrStr`defaults`symFile`gz!(
+     `splay;1_string stDir;`date;tn;stCols;stTipe;stHattr;$[`defaults in key oldRow;oldRow`defaults;()!()];.tick.symFile;.tick.zd);
+    / if reorderCols is present, keep `int prepended in staging splay
+    stOps:{[op] k:op`op; if[10h=type k;k:`$k]; if[k=`reorderCols;op[`cols]:`int,op`cols]; op} each memOps;
+    @[{.dbmaint.table.alter[x;y;()!()]};(stArg;stOps);{[e] .bt.stdOut0[`warn;`tick] .bt.print["staging alter failed for %0: %1"] (tn;e)}];
+    ];
+   ];
+  ];
+ if[not tn in tables[];
+  tn set flip `int xcols update int:`int$() from r[`column]!{$[x in "*S";();x$()]} each r`tipe;
+  ];
+ .tick.schemas:.tick.upsertSchema[.tick.schemas;r];
+ .tick.rebuildReplayMeta[];
+ if[not null uid0;.tick.appliedAlters,:uid0];
+ 1b
+ }
+
+.tick.alignReplayInfo:{[m]
+ if[not 99h=type m;:()];
+ if[not `schema in key m;:()];
+ sc:m`schema;
+ if[(not 98h=type sc) or 0=count sc;:()];
+ tns:(exec tname from .tick.schemas) inter exec tname from sc;
+ {[sc;tn]
+  sr:first select from sc where tname=tn;
+  curRow:first select from .tick.schemas where tname=tn;
+  if[(not (curRow`column)~sr`column) or not (curRow`tipe)~sr`tipe;
+   if[0=count get tn;
+    tn set flip `int xcols update int:`int$() from sr[`column]!{$[x in "*S";();x$()]} each sr`tipe;
+    .tick.schemas:.tick.upsertSchema[.tick.schemas;sr];
+    .tick.rebuildReplayMeta[];
+    ];
+   ];
+  }[sc;] each tns;
+ }
+
+ipd:{[tname;data]
+ if[`alter=tname;.tick.applyAlterReplay data];
+ if[`info=tname;.tick.alignReplayInfo data];
+ }
 
 .tick.rebuildReplayMeta:{[]
  if[0=count .tick.schemas;
@@ -40,6 +115,9 @@ ipd:{[tname;data]}
 
 .bt.add[`.action.init;`.tick.init.schemas]{[proc0;schema;process]
  .tick.proc:proc0;
+ .tick.appliedAlters:0#0Ng;
+ .tick.pendingAlters:();
+ .tick.curLogDate:0nd;
  s0:select from schema where (.Q.dd . proc0`env`proc) in/:replay;
  s1:select env,tname,tick from s0;
  s2:update tick:{[env0;x] first (x where .Q.dd[env0;`tick] = x),x}[proc0`env]@'tick from s1;
@@ -88,6 +166,19 @@ ipd:{[tname;data]}
  if[added;.bt.action[`.tick.waitForTick] ()!()];
  }
 
+.bt.add[`;`.tick.alter.schema]{[allData]
+ evts:.tick.unwrapAlters allData;
+ if[0=count evts;:()];
+ if[not `pendingAlters in key `.tick;.tick.pendingAlters:()];
+ hasStream:$[`con in key `.tick;0<count .tick.con;0b];
+ hasPendingLogs:$[`files in key `.tick;0<count select from .tick.files where not replay;0b];
+ / If connected to live stream, defer until ipd[`alter] replays in log order (flushed at EOD if no log arrived);
+ / if standalone (no stream con and no pending logs), apply immediately
+ $[hasStream or hasPendingLogs;
+  .tick.pendingAlters:.tick.pendingAlters,evts;
+  .tick.applyAlterReplay each evts];
+ }
+
 .bt.add[`.tick.init.schemas;`.tick.init.hdb]{[allData]
  symFilePath:`$.bt.print["%hdbPath%/root/%symFile%"] allData;
  parFilePath:`$.bt.print["%hdbPath%/root/par.txt"] allData;
@@ -131,6 +222,7 @@ ipd:{[tname;data]}
  }
 
 .bt.add[`.tick.replay.loop;`.tick.replay.logFile]{[allData]
+ .tick.curLogDate:allData`date;
  `upd set upd0 allData`num;
  @[-11!;allData`file;{()}];
  {[allData;t]
@@ -160,6 +252,14 @@ ipd:{[tname;data]}
  t:`date`num xasc 0!(2!t) uj 2!select from .tick.files where file in t`file;
  delete from `.tick.files where file in t`file;
  .bt.action[`.tick.replay.logFile]@'select from t where not replay;
+ / Apply any pending .tick.alter.schema events that did not arrive via ipd[`alter] (deduped by alterUid)
+ .tick.curLogDate:payload`d;
+ if[`pendingAlters in key `.tick;
+  if[0<count .tick.pendingAlters;
+   .tick.applyAlterReplay each .tick.pendingAlters;
+   .tick.pendingAlters:();
+   ];
+  ];
  stRoot:.Q.dd[.tick.hdbPath;`staging,payload`d];
  k:key stRoot;
  tnames:$[11h=type k;k where k in key .tick.t;0#`];
@@ -178,13 +278,17 @@ ipd:{[tname;data]}
  stSymFile:.Q.dd[.tick.hdbPath;(`staging;dt;.tick.symFile)];
  stSym:$[stSymFile~key stSymFile;get stSymFile;`$()];
  cs:.tick.c t;
- tbl:flip cs!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[stSym;row`staging] each cs;
  hdbDir:.bt.print["%dataDir%/%env%/hdb"] .self.proc;
  arcDir:.bt.print["%dataDir%/%env%/archive"] .self.proc;
  st:$[`storage in key `.tick;$[t in key .tick.storage;.tick.storage t;`partition];`partition];
  wMode:$[(st=`partition) and `date=.tick.partition;`replace;`append];
  wArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`archiveDir`runChk!(st;hdbDir;.tick.partition;dt;t;cs;.tick.tipe;.tick.hattr;.tick.symFile;.tick.zd;wMode;arcDir;0b);
- .dbmaint.table.write[wArg;tbl];
+ $[(st=`partition) and wMode=`replace;
+  .dbmaint.part.writeFromSplay[wArg;row`staging;stSym];
+  [tbl:flip cs!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[stSym;row`staging] each cs;
+   .dbmaint.table.write[wArg;tbl];
+   tbl:(); .Q.gc[]]
+  ];
  }
 
 .bt.addIff[`.tick.send.replay.eod]{ if[not `eod in key `.tick;:0b]; 0=count select from .tick.eod where not saved }

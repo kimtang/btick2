@@ -8,6 +8,7 @@ d)lib %btick2%/blib/tick/stream.q
 .bt.add[`.action.init;`.tick.init.schemas]{[proc0;schema]
  .tick.eodTime:23:59:59.999;
  .tick.proc:proc0;
+ .tick.appliedAlters:0#0Ng;
  s:select from schema where (.Q.dd . proc0`env`proc) in/:tick;
  .tick.schemas:s;
  .tick.c:exec tname!column from .tick.schemas;
@@ -38,8 +39,65 @@ d)lib %btick2%/blib/tick/stream.q
  if[`ocolumn in cols .tick.schemas;.tick.oc:exec tname!ocolumn from .tick.schemas];
  }
 
+.bt.add[`;`.tick.alter.schema]{[allData]
+ evts:.tick.unwrapAlters allData;
+ if[0=count evts;:()];
+ if[not `appliedAlters in key `.tick;.tick.appliedAlters:0#0Ng];
+ p0:$[`proc in key `.tick;.tick.proc;$[`proc in key `.self;.self.proc;()!()]];
+ luid0:$[(99h=type p0) and all `env`proc in key p0;.Q.dd . p0`env`proc;`];
+ env0:$[(99h=type p0) and `env in key p0;p0`env;`];
+ changed:0b;
+ i0:0;
+ while[i0<count evts;
+  a:evts i0;
+  ok:$[99h=type a;all `env`tname`schema`ops in key a;0b];
+  if[ok;
+   uid0:$[`alterUid in key a;a`alterUid;0Ng];
+   r:a`schema;
+   matchEnv:(null env0) or env0=a`env;
+   matchTick:$[(null luid0) or not `tick in key r;1b;luid0 in (),r`tick];
+   notDup:(null uid0) or not uid0 in .tick.appliedAlters;
+   if[matchEnv and matchTick and notDup;
+    / log ipd[`alter; a] into current TP log BEFORE rotating so replays see exact boundary
+    if[`l in key `.tick;
+     if[(not null .tick.l) and 0i<.tick.l;
+      @[.tick.l;enlist enlist[`ipd;`alter;a];{()}];
+      ];
+     ];
+    .tick.schemas:.tick.upsertSchema[.tick.schemas;r];
+    if[not null uid0;.tick.appliedAlters,:uid0];
+    changed:1b;
+    ];
+   ];
+  i0+:1;
+  ];
+ if[not changed;:()];
+ .tick.c:exec tname!column from .tick.schemas;
+ .tick.t:exec tname from .tick.schemas;
+ if[`addTime in cols .tick.schemas;.tick.a:exec tname!addTime from .tick.schemas];
+ .tick.u:(enlist[`]!enlist {[x] x}),exec tname!upd from .tick.schemas;
+ if[`ocolumn in cols .tick.schemas;.tick.oc:exec tname!ocolumn from .tick.schemas];
+ / rotate TP log file so post-alter messages start a fresh log with updated ipd[`info]
+ if[(`l in key `.tick) and (99h=type p0) and `dataDir in key p0;
+  if[(not null .tick.l) and 0i<.tick.l;
+   @[hclose;.tick.l;{()}];
+   .tick.nLogFile:.tick.nLogFile + 1;
+   .tick.logFiles:.tick.logFiles,.tick.L;
+   .tick.L:`$.bt.print[":%dataDir%/%env%/%proc%/%d%.%nLogFile%"] .tick,p0;
+   .[.tick.L;();:;()];
+   .tick.l:hopen .tick.L;
+   .tick.l enlist enlist[`ipd;`info;] .tick.stream.meta[];
+   .tick.i:1;
+   .tick.j:1;
+   :`topic`payload!(`.tick.logFiles;`uid`logFiles`d#.tick,p0)
+   ];
+  ];
+ }
+.bt.addOnlyBehaviour[`.tick.alter.schema]`.bus.sendTweet;
+
 .tick.stream.meta:{[]
- `proc`schema`process`tick!(@[get;`.self.proc;()!()];@[get;`.self.schema;()];@[get;`.self.process;()];`d`nLogFile`L`i`j#.tick)
+ sc:$[`schemas in key `.tick;.tick.schemas;@[get;`.self.schema;()]];
+ `proc`schema`process`tick!(@[get;`.self.proc;()!()];sc;@[get;`.self.process;()];`d`nLogFile`L`i`j#.tick)
  }
 
 .bt.add[`.tick.init.schemas;`.tick.stream.iLogFile]{[proc0]

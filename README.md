@@ -9,7 +9,7 @@ A modular, cross-platform (Windows / Linux / macOS) kdb+/q framework for behavio
 - **`qlib/` (24 modules)** — General-purpose libraries usable in any q session (behaviour engine, module loader, test runner, IPC, process management, data/HDB utilities, lightweight pub/sub TP, R integration).
 - **`blib/` (7 modules)** — `.action.init` plant-process behaviour plugins (`berror`, `bf`, `bus`, `heartbeat`, `randomSeed`, `setPort`, `tick`) loaded dynamically by `action.q` inside managed plant processes.
 - **`plant/`** — Ready-to-run declarative JSON plant topologies (`base.json`, `dev.json`, `bus.json`, `tick.json`) with `"extends"` template inheritance, optional external `schemas/<env>/*.json`, and multi-instance scaling (`"instance": N`).
-- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (`test_bus`, `test_tick`, `test_monitor`, `test_part`, `test_dyn`).
+- **`systest/`** — Portable multi-process system-test repository ([systest/README.md](systest/README.md)) spawning live plant topologies via `pm2`/`action.q` (`test_bus`, `test_tick`, `test_monitor`, `test_part`, `test_dyn`, `test_evolve`).
 
 ## Quick Start
 
@@ -124,7 +124,7 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 | **Utilities** | `conem` | [conem.md](qlib/conem/conem.md) | Console dimensions & terminal output formatting |
 | **Utilities** | `repository` | [repository.md](qlib/repository/repository.md) | Repo, `qlib`, `blib`, config & project scaffolding |
 | **Data & DSL** | `baum` | [baum.md](qlib/baum/baum.md) | Tree & hierarchical AST utilities |
-| **Data & DSL** | `dbmaint` | [dbmaint.md](qlib/dbmaint/dbmaint.md) | Partitioned/splayed/flat HDB save & maintenance utilities |
+| **Data & DSL** | `dbmaint` | [dbmaint.md](qlib/dbmaint/dbmaint.md) | Partitioned/splayed/flat HDB save, schema evolution (`.dbmaint.col.*`/`table.alter`/`convertStorage`/`inspect`), & file utilities |
 | **Data & DSL** | `proto` | [proto.md](qlib/proto/proto.md) | Embedded DSL parser/unparser |
 | **Process & IPC** | `hopen` | [hopen.md](qlib/hopen/hopen.md) | Managed IPC connection pool, reconnect loop, `.z.po`/`.z.pc`/`.z.pw` |
 | **Process & IPC** | `remote` | [remote.md](qlib/remote/remote.md) | Remote query/async helpers, `f)`/`b)`/`s)` handlers, call tracing |
@@ -145,7 +145,7 @@ See [qlib/qtx/qtx.md](qlib/qtx/qtx.md).
 | `heartbeat` | [heartbeat.md](blib/heartbeat/heartbeat.md) | Process memory/health heartbeat publisher & collector |
 | `berror` | [berror.md](blib/berror/berror.md) | Distributed `.bt.history` error collector & forwarder |
 | `tick` | [tick.md](blib/tick/tick.md) | Full plant tick suite (`stream`, `hft`, `sub`, `replay`, `hdb`, `gw`, `legacy`) |
-| `bf` | [bf.md](blib/bf/bf.md) | Historical HDB backfill & dynamic on-the-fly table plugin (`define`/`accept`/`drop`/`tables`, `partition`/`splay`/`flat`, schema JSON persistence + `.hdb.reload`/`.tick.add.schema`) |
+| `bf` | [bf.md](blib/bf/bf.md) | Historical HDB backfill, dynamic tables (`define`/`accept`/`drop`/`tables`), and live schema evolution (`alter`, `addCol`/`renameCol`/`castCol`/`dropCol`/`setDefault`/`setAttr`/`reorderCols`/`fnCol`/`copyCol`/`convertStorage`, `redefine`, `diffSchema`, `inspect`, opt-in push evolution, JSON persistence + `.hdb.reload`/`.tick.add.schema`/`.tick.alter.schema`) |
 
 ## Project Layout
 

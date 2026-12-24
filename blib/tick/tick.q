@@ -1,9 +1,11 @@
 
 d)lib %btick2%/blib/tick/tick.q
- Core tick helpers for timestamping (.tick.addTime), dating (.tick.addDate), and normalizing incoming row lists/dicts into tables (.tick.addCols).
+ Core tick helpers for timestamping (.tick.addTime), dating (.tick.addDate), normalizing incoming row lists/dicts into tables (.tick.addCols), schema upsert, and in-memory schema-alter application.
  q) .import.require `tick
 
-.tick.summary:{ `addTime`addDate`addCols }
+.import.require`dbmaint;
+
+.tick.summary:{ `addTime`addDate`addCols`unwrapSchemas`unwrapAlters`upsertSchema`applyAlterTbl }
 
 d).tick.summary
  Return the list of core tick helper functions
@@ -71,3 +73,44 @@ d).tick.unwrapSchemas
 d).tick.upsertSchema
  Safely upsert a schema record dict into a .tick.schemas table even when storage/upd columns contain heterogeneous dicts
  q) .tick.upsertSchema[.tick.schemas;row]
+
+.tick.unwrapAlters:{[allData]
+ if[98h=type allData;:{x} each allData];
+ if[not 99h=type allData;:()];
+ if[`payload in key allData;
+  p:allData`payload;
+  if[98h=type p;:{x} each p];
+  if[99h=type p;:enlist p];
+  if[0h=type p;:raze {[x] $[98h=type x;{x} each x;99h=type x;enlist x;()]} each p];
+  :()
+  ];
+ if[all `tname`schema`ops in key allData;:enlist allData];
+ ()
+ }
+
+d).tick.unwrapAlters
+ Normalize a direct alter event dict or bus .tick.alter.schema tweet payload into a list of alter event dicts
+ q) .tick.unwrapAlters `topic`payload!(`.tick.alter.schema;enlist alterEvt)
+
+.tick.applyAlterTbl:{[tbl;oldRow;ops;hasInt]
+ opsList:.dbmaint.mem.normOps ops;
+ memOps:opsList where not {k:x`op; if[10h=type k;k:`$k]; k=`convertStorage} each opsList;
+ if[0=count memOps;:tbl];
+ oldM:.dbmaint.mem.normMeta `column`tipe`rattr`hattr`defaults!(
+  oldRow`column;oldRow`tipe;
+  $[`rattr in key oldRow;oldRow`rattr;count[oldRow`column]#"*"];
+  $[`hattr in key oldRow;oldRow`hattr;count[oldRow`column]#"*"];
+  $[`defaults in key oldRow;oldRow`defaults;()!()]);
+ if[hasInt and `int in cols tbl;
+  intV:tbl`int;
+  t0:![tbl;();0b;enlist `int];
+  r:.dbmaint.mem.alter[t0;memOps;enlist[`meta]!enlist oldM];
+  :flip (enlist[`int]!enlist intV),flip r`tbl
+  ];
+ r:.dbmaint.mem.alter[tbl;memOps;enlist[`meta]!enlist oldM];
+ r`tbl
+ }
+
+d).tick.applyAlterTbl
+ Apply schema-evolution ops in place to an in-memory table (optionally preserving a prepended replay `int column)
+ q) .tick.applyAlterTbl[tbl;oldRow;ops;0b]

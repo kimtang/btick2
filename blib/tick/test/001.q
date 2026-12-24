@@ -235,6 +235,94 @@
       unloaded:not `tkt_drop_me in key `.;
       okZeroRep and stillThere and unloaded
       }]
+    .qtx.shouldTrue[`5;"live .tick.alter.schema + ipd[`alter] propagation across tick.stream (log marker + rotation), tick.sub (live in-memory migrate + mid-day restart replay), tick.replay (staging alter + EOD), and tick.hdb convertStorage unload";{
+      baseRow:first .tkt.schema;
+      altOps:(`op`col`tipe`default!(`addCol;`fee;"f";0.002);`op`oldCol`newCol!(`renameCol;`price;`px);`op`col`tipe!(`castCol;`size;"f"));
+      newRow:baseRow,`column`tipe`rattr`hattr`defaults!(`time`sym`px`size`fee;"psfff";"sg***";"Sp***";enlist[`fee]!enlist 0.002);
+      altEvt:`alterUid`env`tname`schema`ops`storageBefore`storageAfter!(first -1?0Ng;`dev;`tkt_trade;newRow;altOps;`partition;`partition);
+      busAlt:`topic`payload!(`.tick.alter.schema;enlist altEvt);
+      unw:.tick.unwrapAlters busAlt;
+      / 1. tick.stream: log pre-alter upd -> receive .tick.alter.schema (logs ipd[`alter] + rotates!) -> log post-alter upd
+      .import.module`tick.stream;
+      .import.module`tick.hft;
+      pTick:first select from .tkt.process where proc=`tick;
+      .self.proc:pTick; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema!(pTick;.tkt.schema);
+      log0:.tick.L;
+      upd[`tkt_trade;([]time:enlist 2026.05.01D09:00:00.0;sym:enlist `AAPL;price:enlist 150.0;size:enlist 10j)];
+      rotTweet:.bt.action[`.tick.alter.schema] busAlt;
+      log1:.tick.L;
+      upd[`tkt_trade;([]time:enlist 2026.05.01D09:05:00.0;sym:enlist `GOOG;px:enlist 2800.0;size:enlist 20.5;fee:enlist 0.005)];
+      @[hclose;.tick.l;{()}]; .tick.l:0ni;
+      okStream:(log0<>log1) and (`.tick.logFiles~rotTweet`topic) and (`time`sym`px`size`fee~.tick.c`tkt_trade);
+      / 2. tick.sub (live RDB): receives pre-alter upd, then .tick.alter.schema migrates live rows in place, then post-alter upd, plus idempotent duplicate alter ignored!
+      .import.module`tick.sub;
+      pRdb:first select from .tkt.process where proc=`rdb;
+      .self.proc:pRdb; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRdb;.tkt.schema;.tkt.process);
+      upd[`tkt_trade;([]time:enlist 2026.05.01D09:00:00.0;sym:enlist `AAPL;price:enlist 150.0;size:enlist 10j)];
+      .bt.action[`.tick.alter.schema] busAlt;
+      .bt.action[`.tick.alter.schema] busAlt; / duplicate alterUid -> no-op
+      upd[`tkt_trade;([]time:enlist 2026.05.01D09:05:00.0;sym:enlist `GOOG;px:enlist 2800.0;size:enlist 20.5;fee:enlist 0.005)];
+      rdbLive:get `tkt_trade;
+      okRdbLive:(2=count rdbLive) and (`time`sym`px`size`fee~cols rdbLive) and (150.0 2800.0~rdbLive`px) and (10.0 20.5~rdbLive`size) and (0.002 0.005~rdbLive`fee);
+      / 3. tick.sub (mid-day restart with NEW schema): replays log0 (pre-alter + ipd[`alter]) then log1 (post-alter) losslessly!
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRdb;enlist newRow;.tkt.process);
+      .tick.replaying:1b;
+      -11!log0;
+      -11!log1;
+      .tick.replaying:0b;
+      rdbRestart:get `tkt_trade;
+      okRdbRestart:(2=count rdbRestart) and (`time`sym`px`size`fee~cols rdbRestart) and (150.0 2800.0~rdbRestart`px) and (10.0 20.5~rdbRestart`size) and (0.002 0.005~rdbRestart`fee);
+      / 4. tick.replay: clean staging dir first, replay log0 (pre-alter + ipd[`alter]) and log1 (post-alter) -> stages cleanly with migrated schema!
+      .import.module`tick.replay;
+      pRep:first select from .tkt.process where proc=`replay;
+      .self.proc:pRep; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRep;.tkt.schema;.tkt.process);
+      .dbmaint.rm .Q.dd[.tick.hdbPath;`staging,.z.D];
+      .bt.action[`.tick.alter.schema] busAlt;
+      .bt.action[`.tick.logFiles] .bt.md[`payload] enlist pTick,`d`logFiles!(.z.D;(log0;log1));
+      delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.replay.loop~/:{[a] @[{x 0};a;`]} each arg;
+      .bt.action[`.tick.replay.loop] ()!();
+      .bt.action[`.tick.replay.loop] ()!();
+      delete from `.bt.tme where null runAt, fnc=`.bt.action, `.tick.replay.loop~/:{[a] @[{x 0};a;`]} each arg;
+      stDir:.Q.dd[.tick.hdbPath;(`staging;.z.D;`tkt_trade)];
+      stSym:get .Q.dd[.tick.hdbPath;(`staging;.z.D;.tick.symFile)];
+      stTbl:flip (`int`time`sym`px`size`fee)!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[stSym;stDir;] each `int`time`sym`px`size`fee;
+      okRep:(2=count stTbl) and (150.0 2800.0~stTbl`px) and (10.0 20.5~stTbl`size) and (0.002 0.005~stTbl`fee);
+      / 5. tick.hdb .hdb.reload action=`convertStorage unloads table var cleanly
+      .import.module`tick.hdb;
+      pHdb:first select from .tkt.process where proc=`hdb1;
+      .bt.action[`.tick.hdb.init] `process`proc0`schema!(.tkt.process;pHdb;.tkt.schema);
+      `tkt_drop_me set ([]a:1 2);
+      .bt.action[`.hdb.reload] .bt.md[`payload] `env`action`tname!(`dev;`convertStorage;`tkt_drop_me);
+      okHdbConv:not `tkt_drop_me in key `.;
+      / 6. Hardening: type-only castCol alter (same column names!) mid-day RDB & replay restart alignment via ipd[`info]
+      castOps:enlist `op`col`tipe!(`castCol;`size;"f");
+      castRow:baseRow,`tipe`defaults!("psff";()!());
+      castEvt:`alterUid`env`tname`schema`ops`storageBefore`storageAfter!(first -1?0Ng;`dev;`tkt_trade;castRow;castOps;`partition;`partition);
+      .import.module`tick.stream;
+      .import.module`tick.hft;
+      .self.proc:pTick; .self.process:.tkt.process; .self.schema:.tkt.schema;
+      .bt.action[`.tick.init.schemas] `proc0`schema!(pTick;.tkt.schema);
+      cLog0:.tick.L;
+      upd[`tkt_trade;([]time:enlist 2026.05.02D09:00:00.0;sym:enlist `IBM;price:enlist 120.0;size:enlist 50j)];
+      .bt.action[`.tick.alter.schema] `topic`payload!(`.tick.alter.schema;enlist castEvt);
+      cLog1:.tick.L;
+      upd[`tkt_trade;([]time:enlist 2026.05.02D09:05:00.0;sym:enlist `ORCL;price:enlist 140.0;size:enlist 75.5)];
+      @[hclose;.tick.l;{()}]; .tick.l:0ni;
+      / RDB restarts mid-day with NEW float-size schema and replays cLog0 (long size + ipd[`alter]) + cLog1 (float size)
+      .import.module`tick.sub;
+      .self.proc:pRdb; .self.process:.tkt.process; .self.schema:enlist castRow;
+      .bt.action[`.tick.init.schemas] `proc0`schema`process!(pRdb;enlist castRow;.tkt.process);
+      .tick.replaying:1b;
+      -11!cLog0;
+      -11!cLog1;
+      .tick.replaying:0b;
+      castRdb:get `tkt_trade;
+      okCastRestart:(2=count castRdb) and (50.0 75.5~castRdb`size) and (9h=type castRdb`size);
+      (1=count unw) and okStream and okRdbLive and okRdbRestart and okRep and okHdbConv and okCastRestart
+      }]
     .qtx.nil
     ]
   .qtx.nil

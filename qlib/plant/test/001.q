@@ -72,17 +72,20 @@
         );
       (hsym `$.plnt.tmp,"/plant/base.json") 1: "x"$.j.j baseJ;
       (hsym `$.plnt.tmp,"/plant/child.json") 1: "x"$.j.j childJ;
-      / external schema file under plant/child/schemas/admin/quote.json
-      extSch:`tname`column`tipe!("quote";"time,sym,bid,ask";"psff");
+      / external schema file under plant/child/schemas/admin/quote.json with typed defaults
+      extSch:`tname`column`tipe`defaults!("quote";"time,sym,bid,ask,note";"psff*";`bid.f`ask.f`sym.s`note!(0.0;0.0;"UNK";"n/a"));
       (hsym `$.plnt.tmp,"/plant/child/schemas/admin/quote.json") 1: "x"$.j.j extSch;
       jobj:.plant.load `root`plant!(r;`child);
       p:.plant.process `repo`plant`root`jobj!(`btick2;`child;r;jobj);
       s:0!.plant.schema `repo`plant`root`jobj!(`btick2;`child;r;jobj);
+      qRow:first select from s where tname=`quote;
+      qDef:qRow`defaults;
       hdbPorts:asc exec port from p where proc like "hdb*";
       (5=count p) and (all `bus`tick`hdb0`hdb1`hdb2 in p`proc) and
       (34001j~first exec port from p where proc=`bus) and
       (34020 34021 34022j~hdbPorts) and
       (all `heartbeat`quote in s`tname) and
+      (0.0~qDef`bid) and (`UNK~qDef`sym) and ("n/a"~qDef`note) and
       (`base`child~.plant.list r)
       }]
     .qtx.shouldFail[`1;"load detects circular extends";"*plant.cycle*";{

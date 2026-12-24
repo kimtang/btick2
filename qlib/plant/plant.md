@@ -29,7 +29,7 @@ A plant JSON may inherit from one or more base templates under `<root>/plant/`:
 `"extends"` accepts a single plant name string (`"base"`), a cross-repo reference (`"btick2:base"`), or a JSON array (`["btick2:base", "extra"]`). Parents are deep-merged left-to-right before applying the child's overrides, with circular inheritance detection (`` `.plant.cycle ``).
 
 ### 2. Optional External Schemas (`plant/<plant>/schemas/<env>/*.json`)
-Schemas can be defined inline under `<env>.schema.<tname>` (primary) and/or placed in individual files under `<root>/plant/<plant>/schemas/<env>/<table>.json`. External schema files are automatically merged on top of inline schemas when `.plant.load` runs.
+Schemas can be defined inline under `<env>.schema.<tname>` (primary) and/or placed in individual files under `<root>/plant/<plant>/schemas/<env>/<table>.json`. External schema files are automatically merged on top of inline schemas when `.plant.load` runs (with `"defaults"` overriding inline defaults wholesale, decoded via `.json.k` typed suffixes and filtered to active columns).
 
 ### 3. Multi-Instance Processes (`"instance": N`)
 Omitting `"instance"` (or setting `"instance": 1`) keeps the process name as-is (e.g., `rdb`). Setting `"instance": N` (`N > 1`) expands the process into `proc0`..`proc(N-1)` with `%id%` (`0..N-1`) available in template expressions:

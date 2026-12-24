@@ -29,6 +29,17 @@
 | `.dbmaint.table.write` | `[arg;tbl]` | Unified HDB writer dispatching on `arg`storage` (`` `partition ``, `` `splay ``, or `` `flat ``). |
 | `.dbmaint.table.rm` | `[hdbDir;storage;ptype;tname]` | Remove on-disk HDB artifacts for a single table across `partition` (all partition dirs, ignoring splayed tables), `splay`, or `flat`. |
 
+### Schema Evolution (`.dbmaint.type.*`, `.dbmaint.mem.*`, `.dbmaint.table.*`, `.dbmaint.col.*`)
+
+| Function | Signature | Description |
+| --- | --- | --- |
+| `.dbmaint.type.nullVal` / `inferCol` / `safeWiden` / `castCol` | `[tc]` / `[v]` / `[src;dst]` / `[src;dst;vec;opts]` | Smart kdb+ type/null/widening/casting engine supporting `$`, string parsing, `symFile` un-enum, custom `fn`, overflow checks, and `onError` (`` `fail `` / `` `null `` / `` `default ``). |
+| `.dbmaint.mem.alter` | `[tbl;ops;opts]` | Apply an ordered list of schema-evolution ops to an in-memory table + schema metadata dict. |
+| `.dbmaint.table.inspect` | `[arg]` | Inspect actual on-disk HDB schema across `partition`, `splay`, or `flat`, detecting cross-partition drift and row counts. |
+| `.dbmaint.table.alter` | `[arg;ops;opts]` | Atomic batch schema-evolution engine across `partition`, `splay`, or `flat` with Phase 1 pre-flight validation, Phase 2 staging backup/rollback (`.dbmaint_bak`), `dryRun`, Windows retry/backoff, and O(touched cols) fast path. |
+| `.dbmaint.table.convertStorage` | `[arg;targetStorage;opts]` | Convert on-disk table layout between `` `flat ``, `` `splay ``, and `` `partition `` (`keepPartCol`, `partCol`, `partVal`) with pre-flight & rollback. |
+| `.dbmaint.col.add` / `drop` / `rename` / `cast` / `fn` / `copy` / `fill` / `setAttr` / `reorder` | `[arg;...]` | Ergonomic single-op column migration wrappers delegating to `.dbmaint.table.alter`. |
+
 ### File Helpers
 
 | Function | Signature | Description |

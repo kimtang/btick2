@@ -280,5 +280,224 @@
       }]
     .qtx.nil
     ]
+  .qtx.testCase[`dbmaint7;"schema evolution: type casting, mem.alter, col.*/table.alter across partition/splay/flat, convertStorage, inspect & rollback"][
+    .qtx.shouldTrue[`0;"smart caster handles string parsing, bool, sym, custom fn, overflow detection, safeWiden, and onError fail/null/default";{
+      okNull:(0n~.dbmaint.type.nullVal "f") and (""~.dbmaint.type.nullVal "*") and ((`$())~.dbmaint.type.nullVal "S");
+      okWiden:(.dbmaint.type.safeWiden["i";"j"]) and (.dbmaint.type.safeWiden["j";"f"]) and (.dbmaint.type.safeWiden["d";"p"]) and (not .dbmaint.type.safeWiden["f";"j"]);
+      cStrF:.dbmaint.type.castCol["*";"f";("1.5";"";"2.5");()!()];
+      cBadFail:.dbmaint.type.castCol["*";"f";("1.5";"bad";"2.5");enlist[`onError]!enlist `fail];
+      cBadNull:.dbmaint.type.castCol["*";"f";("1.5";"bad";"2.5");enlist[`onError]!enlist `null];
+      cBadDef:.dbmaint.type.castCol["*";"f";("1.5";"bad";"2.5");`onError`default!(`default;-1.0)];
+      cBool:.dbmaint.type.castCol["*";"b";("true";"0";"1b";"false");()!()];
+      cBoolFail:.dbmaint.type.castCol["*";"b";("true";"maybe");enlist[`onError]!enlist `fail];
+      cToStr:.dbmaint.type.castCol["j";"*";10 20j;()!()];
+      cSymS:.dbmaint.type.castCol["s";"S";`a`b;()!()];
+      cFn:.dbmaint.type.castCol["f";"j";1.2 2.8;enlist[`fn]!enlist {floor x*10}];
+      cOvFail:.dbmaint.type.castCol["j";"h";10 999999j;enlist[`onError]!enlist `fail];
+      cOvDef:.dbmaint.type.castCol["j";"h";10 999999j;`onError`default!(`default;-1h)];
+      okNull and okWiden and
+      (cStrF`ok) and (1.5 0n 2.5~cStrF`vec) and (0=cStrF`coerced) and
+      (not cBadFail`ok) and (cBadNull`ok) and (1.5 0n 2.5~cBadNull`vec) and (1=cBadNull`coerced) and
+      (cBadDef`ok) and (1.5 -1.0 2.5~cBadDef`vec) and (1=cBadDef`coerced) and
+      (cBool`ok) and (1010b~cBool`vec) and (not cBoolFail`ok) and
+      (cToStr`ok) and (("10";"20")~cToStr`vec) and
+      (cSymS`ok) and ((enlist `a;enlist `b)~cSymS`vec) and
+      (cFn`ok) and (12 28j~cFn`vec) and
+      (not cOvFail`ok) and (cOvDef`ok) and (10 -1h~cOvDef`vec)
+      }]
+    .qtx.shouldTrue[`1;"mem.alter applies addCol, renameCol, castCol, copyCol, fnCol, setDefault(fillNulls), setAttr, reorderCols, and dropCol";{
+      t0:([]time:2026.01.01D09:00:00.0 2026.01.01D09:01:00.0;sym:`AAA`BBB;px:("10.5";"20.0");qty:10 0Nj);
+      ops:(
+        `op`col`tipe`default`after!(`addCol;`fee;"f";0.01;`px);
+        `op`oldCol`newCol!(`renameCol;`px;`price);
+        `op`col`tipe!(`castCol;`price;"f");
+        `op`srcCol`dstCol!(`copyCol;`price;`raw_price);
+        `op`col`fn!(`fnCol;`price;{x*2.0});
+        `op`col`default`fillNulls!(`setDefault;`qty;5j;1b);
+        `op`col`rattr!(`setAttr;`sym;"g");
+        `op`cols!(`reorderCols;`time`sym`price`raw_price`fee`qty);
+        `op`col!(`dropCol;`raw_price)
+        );
+      res:.dbmaint.mem.alter[t0;ops;()!()];
+      t1:res`tbl; m1:res`meta;
+      (`time`sym`price`fee`qty~cols t1) and (21.0 40.0~t1`price) and (0.01 0.01~t1`fee) and
+      (10 5j~t1`qty) and (`g=attr t1`sym) and (1=res`coerced) and (0.01~m1[`defaults]`fee) and (5j~m1[`defaults]`qty)
+      }]
+    .qtx.shouldTrue[`2;"table.alter and col.* migrate partitioned, splayed, and flat HDB tables atomically with dryRun, parts filter, and inspect";{[tmpRoot]
+      ehdb:tmpRoot,"/evhdb";
+      tipeT:2!([]tname:(3#`p_t),(3#`s_t),3#`f_t;column:`time`sym`px`time`sym`px`time`sym`px;tipe:"ps*ps*ps*");
+      hattrT:2!([]tname:(3#`p_t),(3#`s_t),3#`f_t;column:`time`sym`px`time`sym`px`time`sym`px;hattr:"Sp*Sp*Sp*");
+      r1:([]time:2026.03.01D09:00:00.0 2026.03.01D09:01:00.0;sym:`AAPL`GOOG;px:("100.5";"bad"));
+      r2:([]time:enlist 2026.03.02D09:00:00.0;sym:enlist `MSFT;px:enlist "300.0");
+      / write 2 partitions, 1 splay, 1 flat
+      pArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;ehdb;`date;2026.03.01;`p_t;`time`sym`px;tipeT;hattrT;`evsym;17 1 0;`replace;0b);
+      .dbmaint.table.write[pArg;r1];
+      .dbmaint.table.write[pArg,(enlist `part)!enlist 2026.03.02;r2];
+      sArg:`storage`hdbDir`tname`cols`tipe`hattr`symFile`gz`mode!(`splay;ehdb;`s_t;`time`sym`px;tipeT;hattrT;`evsym;17 1 0;`replace);
+      .dbmaint.table.write[sArg;r1];
+      fArg:`storage`hdbDir`tname`cols`tipe`hattr`symFile`gz`mode!(`flat;ehdb;`f_t;`time`sym`px;tipeT;hattrT;`evsym;17 1 0;`replace);
+      .dbmaint.table.write[fArg;r1];
+      / pre-flight fail must NOT modify any partition on disk!
+      failCast:@[{.dbmaint.col.cast[x;`px;"f";enlist[`onError]!enlist `fail]};pArg;{`$x}];
+      insPre:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(ehdb;`partition;`date;`p_t;`evsym);
+      / partial structural alter must be rejected on partitioned table
+      partGuard:@[{.dbmaint.table.alter[x;enlist `op`col`tipe!(`addCol;`extra;"j");enlist[`parts]!enlist enlist 2026.03.01]};pArg;{`$x}];
+      / dryRun preview leaves disk untouched
+      dr:.dbmaint.table.alter[pArg;(`op`col`tipe`default!(`addCol;`fee;"f";0.002);`op`col`tipe`onError`default!(`castCol;`px;"f";`default;0.0));enlist[`dryRun]!enlist 1b];
+      insAfterDry:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(ehdb;`partition;`date;`p_t;`evsym);
+      / real batch alter on partitioned table (addCol + castCol with default + renameCol + copyCol + reorder + dropCol)
+      opsP:(
+        `op`col`tipe`default!(`addCol;`fee;"f";0.002);
+        `op`col`tipe`onError`default!(`castCol;`px;"f";`default;0.0);
+        `op`oldCol`newCol!(`renameCol;`px;`price);
+        `op`srcCol`dstCol!(`copyCol;`price;`orig_price);
+        `op`cols!(`reorderCols;`time`sym`price`fee`orig_price);
+        `op`col!(`dropCol;`orig_price)
+        );
+      raP:.dbmaint.table.alter[pArg;opsP;()!()];
+      / data-only fnCol with parts filter on 2026.03.02 only!
+      pArg2:pArg,`cols`tipeStr`hattrStr!(`time`sym`price`fee;"psff";"Sp**");
+      rfP:.dbmaint.col.fn[pArg2;`fee;{x*10.0};enlist[`parts]!enlist enlist 2026.03.02];
+      symV:get .Q.dd[hsym `$ehdb;`evsym];
+      rd1:.dbmaint.part.read[ehdb;`date;2026.03.01;`p_t;`time`sym`price`fee;symV];
+      rd2:.dbmaint.part.read[ehdb;`date;2026.03.02;`p_t;`time`sym`price`fee;symV];
+      / alter splay and flat tables too + setAttr + fill
+      .dbmaint.col.add[sArg;`venue;"s";`poly];
+      sArg2:sArg,`cols`tipeStr`hattrStr!(`time`sym`px`venue;"ps*s";"Sp**");
+      .dbmaint.col.cast[sArg2;`px;"f";`onError`default!(`null;0n)];
+      sArg3:sArg2,(enlist `tipeStr)!enlist "psfs";
+      .dbmaint.col.fill[sArg3;`px;99.0];
+      .dbmaint.col.setAttr[sArg3;`venue;"g"];
+      .dbmaint.col.copy[sArg3,(enlist `hattrStr)!enlist "Sp*g";`px;`px_copy];
+      sArg4:sArg3,`cols`tipeStr`hattrStr!(`time`sym`px`venue`px_copy;"psfsf";"Sp*g*");
+      .dbmaint.col.rename[sArg4;`px_copy;`px_bak];
+      sArg5:sArg4,(enlist `cols)!enlist `time`sym`px`venue`px_bak;
+      .dbmaint.col.reorder[sArg5;`time`sym`venue`px`px_bak];
+      sArg6:sArg5,`cols`tipeStr`hattrStr!(`time`sym`venue`px`px_bak;"pssff";"Spg**");
+      .dbmaint.col.drop[sArg6;`px_bak];
+      sRead:flip `time`sym`venue`px!{.dbmaint.part.readCol[x;.Q.dd[y;z]]}[get .Q.dd[hsym `$ehdb;`evsym];.Q.dd[hsym `$ehdb;`s_t];] each `time`sym`venue`px;
+      sVenueAttr:attr get .Q.dd[hsym `$ehdb;(`s_t;`venue)];
+      / alter flat table
+      .dbmaint.table.alter[fArg;(`op`col`tipe`onError`default!(`castCol;`px;"f";`default;-1.0);`op`oldCol`newCol!(`renameCol;`px;`price);`op`col`tipe`default!(`addCol;`flag;"b";1b));()!()];
+      fRead:.dbmaint.table.flatRead[.Q.dd[hsym `$ehdb;`f_t];`time`sym`price`flag;get .Q.dd[hsym `$ehdb;`evsym]];
+      / inspect verifies consistency & no leftover .dbmaint_bak
+      insAfter:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(ehdb;`partition;`date;`p_t;`evsym);
+      noBak:()~key .Q.dd[hsym `$ehdb;`.dbmaint_bak];
+      delete evsym from `.;
+      (`.dbmaint.cast_failed=failCast) and ("ps*"~insPre`tipes) and (`.dbmaint.partial_structural_alter=partGuard) and
+      (dr`dryRun) and (1=dr`coercedRows) and (3=dr`rowsAffected) and ("ps*"~insAfterDry`tipes) and
+      (raP`ok) and (2=count raP`partsAffected) and (1=raP`coercedRows) and (1=count rfP`partsAffected) and
+      (100.5 0.0~rd1`price) and (0.002 0.002~rd1`fee) and (300.0~first rd2`price) and (0.02~first rd2`fee) and
+      (100.5 99.0~sRead`px) and (`poly`poly~sRead`venue) and (`g=sVenueAttr) and
+      (100.5 -1.0~fRead`price) and (11b~fRead`flag) and
+      (insAfter`consistent) and (`time`sym`price`fee~insAfter`cols) and ("psff"~insAfter`tipes) and noBak
+      }]
+    .qtx.shouldTrue[`3;"convertStorage migrates partition -> splay (keepPartCol) -> flat -> partition (partCol & partVal) cleanly";{[tmpRoot]
+      chdb:tmpRoot,"/convhdb";
+      tipeT:2!([]tname:3#`ct;column:`time`sym`px;tipe:"psf");
+      hattrT:2!([]tname:3#`ct;column:`time`sym`px;hattr:"Sp*");
+      pArg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;chdb;`date;2026.04.01;`ct;`time`sym`px;tipeT;hattrT;`csym;17 1 0;`replace;0b);
+      .dbmaint.table.write[pArg;([]time:enlist 2026.04.01D09:00:00.0;sym:enlist `A;px:enlist 10.0)];
+      .dbmaint.table.write[pArg,(enlist `part)!enlist 2026.04.02;([]time:enlist 2026.04.02D09:00:00.0;sym:enlist `B;px:enlist 20.0)];
+      / 1. partition -> splay (preserving date column)
+      c1:.dbmaint.table.convertStorage[pArg;`splay;enlist[`keepPartCol]!enlist 1b];
+      ins1:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(chdb;`splay;`date;`ct;`csym);
+      oldPartsGone:0=count .dbmaint.table.partDirs[chdb;`date;`ct];
+      / 2. splay -> flat
+      sArg:`storage`hdbDir`ptype`tname`cols`tipeStr`hattrStr`symFile`gz!(`splay;chdb;`date;`ct;`date`time`sym`px;"dpsf";"*Sp*";`csym;17 1 0);
+      c2:.dbmaint.table.convertStorage[sArg;`flat;()!()];
+      ins2:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(chdb;`flat;`date;`ct;`csym);
+      / 3. flat -> partition (auto-deriving from date col & dropping date col from partition schema)
+      fArg:`storage`hdbDir`ptype`tname`cols`tipeStr`hattrStr`symFile`gz!(`flat;chdb;`date;`ct;`date`time`sym`px;"dpsf";"*Sp*";`csym;17 1 0);
+      c3:.dbmaint.table.convertStorage[fArg;`partition;enlist[`partCol]!enlist `date];
+      ins3:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(chdb;`partition;`date;`ct;`csym);
+      flatGone:()~key .Q.dd[hsym `$chdb;`ct];
+      / 4. partition -> flat (keepPartCol:0b) -> partition via partCol:`time (timestamp -> date!)
+      c4:.dbmaint.table.convertStorage[pArg;`flat;enlist[`keepPartCol]!enlist 0b];
+      fArg2:`storage`hdbDir`ptype`tname`cols`tipeStr`hattrStr`symFile`gz!(`flat;chdb;`date;`ct;`time`sym`px;"psf";"Sp*";`csym;17 1 0);
+      c5:.dbmaint.table.convertStorage[fArg2;`partition;enlist[`partCol]!enlist `time];
+      ins5:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(chdb;`partition;`date;`ct;`csym);
+      delete csym from `.;
+      (c1`ok) and (`date`time`sym`px~ins1`cols) and (2=ins1`totalRows) and oldPartsGone and
+      (c2`ok) and (`flat=ins2`storage) and (2=ins2`totalRows) and
+      (c3`ok) and (`2026.04.01`2026.04.02~ins3`parts) and (`time`sym`px~ins3`cols) and flatGone and
+      (c4`ok) and (c5`ok) and (`2026.04.01`2026.04.02~ins5`parts) and (2=ins5`totalRows)
+      }]
+    .qtx.shouldTrue[`4;"hardening: castAtom char/bool/list guards, 0-row S-col .Q.chk inspect, combined alter+convertStorage dryRun & rollback, and safe unsorted mem setAttr";{[tmpRoot]
+      / 1. castAtom edge cases: char "0" -> 0b (not 1b!), enlist "1" -> 1b, list/multi-char fail
+      okBoolAtom:(0b~.dbmaint.type.castAtom["b";"0"]) and (1b~.dbmaint.type.castAtom["b";"1"]) and (1b~.dbmaint.type.castAtom["b";enlist "1"]) and (0b~.dbmaint.type.castAtom["b";enlist "0"]);
+      badListCast:@[{.dbmaint.type.castAtom["j";1 2j]};::;{`$x}];
+      badCharCast:@[{.dbmaint.type.castAtom["c";"ab"]};::;{`$x}];
+      badOpsErr:@[{.dbmaint.mem.alter[([]a:1 2j);enlist `notADict;()!()]};::;{`$x}];
+      badOpErr:@[{.dbmaint.mem.alter[([]a:1 2j);(`notADict;`op`col`tipe!(`addCol;`b;"j"));()!()]};::;{`$x}];
+      / 2. unsorted mem setAttr `s#/`u# does not crash
+      unsortRes:.dbmaint.mem.alter[([]k:3 1 1j);enlist `op`col`rattr!(`setAttr;`k;"s");()!()];
+      / 3. 0-row .Q.chk partition with 'S' column must NOT trigger false-positive drift in inspect
+      shdb:tmpRoot,"/shdb";
+      sTipe:2!([]tname:2#`st_s;column:`sym`tags;tipe:"sS");
+      sHattr:2!([]tname:2#`st_s;column:`sym`tags;hattr:"p*");
+      p1Arg:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;shdb;`date;2026.05.01;`st_s;`sym`tags;sTipe;sHattr;`ssym;17 1 0;`replace;0b);
+      .dbmaint.table.write[p1Arg;([]sym:`A`B;tags:(`x`y;enlist `z))];
+      / second partition with 0 rows (simulating .Q.chk)
+      .dbmaint.table.write[p1Arg,(enlist `part)!enlist 2026.05.02;([]sym:`$();tags:())];
+      insS:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(shdb;`partition;`date;`st_s;`ssym);
+      / 4. combined alter (addCol + renameCol) + convertStorage: dryRun, failed rollback, and live success
+      ch2:tmpRoot,"/combhdb";
+      cTipe:2!([]tname:2#`comb;column:`dt`px;tipe:"df");
+      cHattr:2!([]tname:2#`comb;column:`dt`px;hattr:"**");
+      cArg:`storage`hdbDir`ptype`tname`cols`tipe`hattr`symFile`gz`mode!(`splay;ch2;`date;`comb;`dt`px;cTipe;cHattr;`csym2;17 1 0;`replace);
+      .dbmaint.table.write[cArg;([]dt:2026.06.01 2026.06.02;px:10.0 20.0)];
+      combOps:(`op`col`tipe`default!(`addCol;`fee;"f";0.5);`op`oldCol`newCol!(`renameCol;`px;`price);`op`storage`partCol!(`convertStorage;`partition;`dt));
+      / dryRun succeeds without touching disk!
+      cDry:.dbmaint.table.alter[cArg;combOps;enlist[`dryRun]!enlist 1b];
+      insBeforeLive:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(ch2;`splay;`date;`comb;`csym2);
+      / bad convertStorage (nonexistent partCol) must fail cleanly before mutating disk!
+      badCombOps:(`op`col`tipe`default!(`addCol;`fee;"f";0.5);`op`storage`partCol!(`convertStorage;`partition;`no_such_col));
+      badCombErr:.[{[a;b] .dbmaint.table.alter[a;b;()!()]};(cArg;badCombOps);{`$x}];
+      insAfterFail:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(ch2;`splay;`date;`comb;`csym2);
+      / live combined alter + convertStorage succeeds!
+      cLive:.dbmaint.table.alter[cArg;combOps;()!()];
+      insAfterLive:.dbmaint.table.inspect `hdbDir`storage`ptype`tname`symFile!(ch2;`partition;`date;`comb;`csym2);
+      noBakLeft:()~key .Q.dd[hsym `$ch2;`.dbmaint_bak];
+      delete ssym, csym2 from `.;
+      okBoolAtom and (`.dbmaint.cast_failed=badListCast) and (`.dbmaint.cast_failed=badCharCast) and (`.dbmaint.invalid_ops=badOpsErr) and (`.dbmaint.invalid_op=badOpErr) and
+      (3=count unsortRes`tbl) and (insS`consistent) and ("sS"~insS`tipes) and
+      (cDry`dryRun) and (`partition=cDry`storageAfter) and (`dt`px~insBeforeLive`cols) and
+      (`.dbmaint.unknown_column=badCombErr) and (`dt`px~insAfterFail`cols) and
+      (cLive`ok) and (`partition=cLive`storageAfter) and (`2026.06.01`2026.06.02~insAfterLive`parts) and (`dt`price`fee~insAfterLive`cols) and noBakLeft
+      }]
+    .qtx.shouldTrue[`5;"streaming writeFromSplay matches part.write bit-for-bit (sym+time sort, S-list, p-attr, gz, 0-row)";{[tmpRoot]
+      / Build unsorted multi-column staging splay with out-of-order time & sym plus nested S column
+      n:200;
+      raw:([]time:2026.12.23D00:00:00.0 + 1000000000j * (n?50); sym:n?`SOL`BTC`ETH`USDC; px:n?100f; qty:n?1000j; tags:{(1+x mod 2)?`t1`t2`t3} each til n);
+      stDir:tmpRoot,"/st_splay";
+      stArg:`dir`tblName`symFile`gz!(`$.bt.print[":%0"] enlist stDir;`bbo;`stsym;17 1 0);
+      stArg:stArg,.bt.md[`storage]`type`mode!`splay`auto;
+      .dbmaint.save[stArg] raw;
+      stSym:get .Q.dd[hsym `$stDir;`stsym];
+      cs:`time`sym`px`qty`tags;
+      tTipe:2!([]tname:5#`bbo;column:cs;tipe:"psfjS");
+      tHattr:2!([]tname:5#`bbo;column:cs;hattr:"sp***");
+      hdbA:tmpRoot,"/hdb_mem"; hdbB:tmpRoot,"/hdb_stream";
+      wA:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;hdbA;`date;2026.12.23;`bbo;cs;tTipe;tHattr;`symA;17 1 0;`replace;0b);
+      wB:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;hdbB;`date;2026.12.23;`bbo;cs;tTipe;tHattr;`symB;17 1 0;`replace;0b);
+      / Write via classic part.write vs new streaming writeFromSplay
+      nA:.dbmaint.part.write[wA;raw];
+      nB:.dbmaint.part.writeFromSplay[wB;.Q.dd[hsym `$stDir;`bbo];stSym];
+      symA:get .Q.dd[hsym `$hdbA;`symA];
+      symB:get .Q.dd[hsym `$hdbB;`symB];
+      tA:.dbmaint.part.read[hdbA;`date;2026.12.23;`bbo;cs;symA];
+      tB:.dbmaint.part.read[hdbB;`date;2026.12.23;`bbo;cs;symB];
+      pAttrB:attr get .Q.dd[hsym `$hdbB;(`2026.12.23;`bbo;`sym)];
+      gzB:(-21! .Q.dd[hsym `$hdbB;(`2026.12.23;`bbo;`px)])`logicalBlockSize`algorithm`zipLevel;
+      / Also verify 0-row staging splay succeeds cleanly
+      st0Dir:tmpRoot,"/st0_splay";
+      .dbmaint.save[`dir`tblName`symFile`gz`storage!(`$.bt.print[":%0"] enlist st0Dir;`bbo;`stsym0;17 1 0;`type`mode!`splay`auto)] 0#raw;
+      n0:.dbmaint.part.writeFromSplay[wB,(enlist `part)!enlist 2026.12.24;.Q.dd[hsym `$st0Dir;`bbo];get .Q.dd[hsym `$st0Dir;`stsym0]];
+      delete stsym, stsym0, symA, symB from `.;
+      (nA=n) and (nB=n) and (tA~tB) and (`p=pAttrB) and (17 1 0i~gzB) and (n0=0j)
+      }]
+    .qtx.nil
+    ]
   .qtx.nil
   ;

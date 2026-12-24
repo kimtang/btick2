@@ -16,10 +16,12 @@ data/**/pm2/
 db[0-9]*/
 qtx_tmp*/
 bft_*/
+cdb_tmp*/
 btick2_test_home_*/
 pics/
 *.tmp
 *.bak
+.dbmaint_bak/
 *.sbl
 *.log
 *.q_
