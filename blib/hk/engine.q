@@ -239,15 +239,18 @@ d).hk.eng.compressFile
  arcD:rawD|.hk.eng.toLong[cfg`archiveDays;14j];
  reqHdb:.hk.eng.toBool[cfg`requireHdbParity;1b];
  tool:.hk.eng.toSym[cfg`compressor;`none];
- ctx:`ev`cat`dirPath`hdbDir`today`rawD`arcD`reqHdb`tool!(ev;cat;dirPath;hdbDir;today;rawD;arcD;reqHdb;tool);
- rows:raze {[ctx;f]
-  fn:string f;
+ fns:string fs;
+ dts:.hk.eng.extractDate each fns;
+ idx:where (not null dts) and dts < today;
+ if[0=count idx;:.hk.eng.emptyPlan[]];
+ uDts:distinct dts idx;
+ hdbMap:$[reqHdb;uDts!.hk.eng.hdbPartReady[hdbDir;;today] each uDts;uDts!count[uDts]#1b];
+ ctx:`ev`cat`dirPath`today`rawD`arcD`reqHdb`tool`hdbMap!(ev;cat;dirPath;today;rawD;arcD;reqHdb;tool;hdbMap);
+ rows:raze {[ctx;fn;dt]
   fp:.self.normPath[ctx`dirPath],"/",fn;
-  dt:.hk.eng.extractDate fn;
-  if[(null dt) or dt >= ctx`today;:()];
   age:"j"$(ctx`today) - dt;
   sz:@[hcount;hsym `$fp;0j];
-  if[(ctx`reqHdb) and not .hk.eng.hdbPartReady[ctx`hdbDir;dt;ctx`today];
+  if[(ctx`reqHdb) and not ctx[`hdbMap] dt;
    :enlist `env`category`path`dt`ageDays`bytes`action`reason!(ctx`ev;ctx`cat;fp;dt;age;sz;`skip_no_hdb;"hdb partition missing or empty")
    ];
   comp:.hk.eng.isCompressed fn;
@@ -261,7 +264,7 @@ d).hk.eng.compressFile
         act=`compress;.bt.print["age=%0d > rawDays=%1d (tool=%2)"] (age;rawD;tool);
         .bt.print["within retention (age=%0d)"] enlist age];
   enlist `env`category`path`dt`ageDays`bytes`action`reason!(ctx`ev;ctx`cat;fp;dt;age;sz;act;rsn)
-  }[ctx;] each fs;
+  }[ctx]'[fns idx;dts idx];
  if[0=count rows;:.hk.eng.emptyPlan[]];
  rows
  }
@@ -311,11 +314,14 @@ d).hk.eng.planEnv
  if[0=count dp;:.hk.eng.emptyPlan[]];
  pat:.hk.eng.toStr getR[rule;`pattern;"*"];
  if[0=count pat;pat:"*"];
+ defTool:.hk.eng.toSym[defCfg`compressor;`none];
+ rawComp:.hk.eng.toSym[getR[rule;`compress;defTool];defTool];
+ cTool:$[rawComp in `auto,defTool;defTool;.hk.eng.detectCompressor rawComp];
  cfg:`rawDays`archiveDays`requireHdbParity`compressor!(
   .hk.eng.toLong[getR[rule;`rawDays;defCfg`rawDays];2j];
   .hk.eng.toLong[getR[rule;`archiveDays;defCfg`archiveDays];14j];
   .hk.eng.toBool[getR[rule;`requireHdbParity;0b];0b];
-  .hk.eng.detectCompressor getR[rule;`compress;defCfg`compressor]);
+  cTool);
  hdbD:.hk.eng.toStr getR[rule;`hdbDir;""];
  p:.hk.eng.planLogDir[`custom;nm;dp;hdbD;today;cfg];
  if[0=count p;:p];
