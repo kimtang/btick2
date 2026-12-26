@@ -527,19 +527,19 @@
       delete csym, symCA, symCB from `.;
       (`0`2`10~chList) and (n=count rc) and (nA=n) and (nB=n) and (tA~tB) and (`p=pAttrB) and (nApp=270j)
       }]
-    .qtx.shouldTrue[`5;"defaultZd, parseZd, physBytes, and atomic hdb.recompress preserve data and attributes";{
+    .qtx.shouldTrue[`7;"defaultZd, parseZd, physBytes, and atomic hdb.recompress preserve scalar and nested (#) data and attributes";{
       zd:.dbmaint.defaultZd[];
       p1:.dbmaint.parseZd["17 5 1";17 1 0];
       p2:.dbmaint.parseZd[17 5 3f;17 1 0];
       pBad:.dbmaint.parseZd["99 9 9";17 1 0];
-      / Build a date-partitioned table with 17 1 0 (qipc) and recompress to defaultZd
+      / Build a date-partitioned table with 17 1 0 (qipc) incl. nested string (*) column (note + note#) and recompress to defaultZd
       tmpRoot:.self.normPath[.self.userTmp],"/dbmaint_recomp_",string[.z.i],"_",string "j"$.z.P;
       hdbR:tmpRoot,"/hdb";
-      cs:`time`sym`px`sz;
-      tTipe:2!([]tname:4#`bbo;column:cs;tipe:"psff");
-      tHattr:2!([]tname:4#`bbo;column:cs;hattr:"sp**");
+      cs:`time`sym`px`sz`note;
+      tTipe:2!([]tname:5#`bbo;column:cs;tipe:"psff*");
+      tHattr:2!([]tname:5#`bbo;column:cs;hattr:"sp***");
       n:20000j;
-      raw:([]time:2026.12.24D00:00:00.000000000 + 1000000000j*til n; sym:n#`AAA`BBB`CCC; px:100f + 0.01f*til n; sz:10f + (til n) mod 50);
+      raw:([]time:2026.12.24D00:00:00.000000000 + 1000000000j*til n; sym:n#`AAA`BBB`CCC; px:100f + 0.01f*til n; sz:10f + (til n) mod 50; note:{"trade_id_payload_",string x} each til n);
       w0:`storage`hdbDir`ptype`part`tname`cols`tipe`hattr`symFile`gz`mode`runChk!(`partition;hdbR;`date;2026.12.24;`bbo;cs;tTipe;tHattr;`symRC;17 1 0;`replace;0b);
       .dbmaint.part.write[w0;raw];
       beforeTbl:.dbmaint.part.read[hdbR;`date;2026.12.24;`bbo;cs;get .Q.dd[hsym `$hdbR;`symRC]];
@@ -549,11 +549,13 @@
       afterTbl:.dbmaint.part.read[hdbR;`date;2026.12.24;`bbo;cs;get .Q.dd[hsym `$hdbR;`symRC]];
       pAttr:attr get .Q.dd[hsym `$hdbR;(`2026.12.24;`bbo;`sym)];
       phys:.dbmaint.io.physBytes .Q.dd[hsym `$hdbR;(`2026.12.24;`bbo;`time)];
+      noTmp:0=count (key .Q.dd[hsym `$hdbR;(`2026.12.24;`bbo)]) where (string key .Q.dd[hsym `$hdbR;(`2026.12.24;`bbo)]) like "*.recomp.tmp*";
+      hashAlgo:(-21! .Q.dd[hsym `$hdbR;(`2026.12.24;`bbo;`$"note#")])`algorithm;
       delete symRC from `.;
       .dbmaint.rm tmpRoot;
       (3=count zd) and (17 5 1~p1) and (17 5 3~p2) and (17 1 0~pBad) and
-      (all r1`ok) and (0<count dry) and (beforeTbl~afterTbl) and (`p=pAttr) and (0<phys) and
-      ($[5=zd 1;(0<count select from r1 where action=`recompress) and (0=count select from r2 where action=`recompress);1b])
+      (all r1`ok) and (0<count dry) and (beforeTbl~afterTbl) and (`p=pAttr) and (0<phys) and noTmp and
+      ($[5=zd 1;(5i=hashAlgo) and (0<count select from r1 where action=`recompress) and (0=count select from r2 where action=`recompress);1b])
       }]
     .qtx.nil
     ]

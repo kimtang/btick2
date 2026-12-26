@@ -2372,51 +2372,70 @@ d).dbmaint.io.physBytes
   raze {[ctx;dv;pDir;tn]
    tDir:.Q.dd[pDir;tn];
    cKs:(key tDir) except `.d;
-   cKs:cKs where not (string cKs) like "*.recomp.tmp";
+   cKs:cKs where not any (string cKs) like/: ("*.recomp.tmp";"*.recomp.tmp#";"*#");
    raze {[ctx;dv;tn;tDir;ck]
     fp:.Q.dd[tDir;ck];
     if[not fp~key fp;:()];
+    fpH:.Q.dd[tDir;`$string[ck],"#"];
+    hasH:fpH~key fpH;
     st:@[-21!;fp;{()}];
-    isComp:(99h=type st) and `compressedLength in key st;
+    isComp:$[99h=type st;`compressedLength in key st;0b];
     origPhys:$[isComp;"j"$st`compressedLength;"j"$@[hcount;fp;0j]];
     origUncomp:$[isComp;"j"$st`uncompressedLength;origPhys];
-    if[origPhys < ctx`minB;
-     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_small;origPhys%1048576f;origPhys%1048576f;0f;1b;"below minBytes")
+    stH:$[hasH;@[-21!;fpH;{()}];()];
+    isCompH:$[hasH and 99h=type stH;`compressedLength in key stH;0b];
+    origPhysH:$[not hasH;0j;isCompH;"j"$stH`compressedLength;"j"$@[hcount;fpH;0j]];
+    origUncompH:$[not hasH;0j;isCompH;"j"$stH`uncompressedLength;origPhysH];
+    origTot:origPhys + origPhysH;
+    if[origTot < ctx`minB;
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_small;origTot%1048576f;origTot%1048576f;0f;1b;"below minBytes")
      ];
     zd:ctx`zd;
-    if[isComp;
-     if[(st[`algorithm]="i"$zd 1) and (st[`zipLevel]="i"$zd 2) and (st[`logicalBlockSize]="i"$zd 0);
-      :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_same;origPhys%1048576f;origPhys%1048576f;0f;1b;"already target zd")
-      ];
+    sameMain:$[isComp;(st[`algorithm]="i"$zd 1) and (st[`zipLevel]="i"$zd 2) and (st[`logicalBlockSize]="i"$zd 0);0b];
+    sameH:$[not hasH;1b;isCompH;(stH[`algorithm]="i"$zd 1) and (stH[`zipLevel]="i"$zd 2) and (stH[`logicalBlockSize]="i"$zd 0);0b];
+    if[sameMain and sameH;
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_same;origTot%1048576f;origTot%1048576f;0f;1b;"already target zd")
      ];
     if[ctx`dryRun;
-     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`dry_recompress;origPhys%1048576f;origPhys%1048576f;0f;1b;.bt.print["would recompress to %0"] enlist " " sv string zd)
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`dry_recompress;origTot%1048576f;origTot%1048576f;0f;1b;.bt.print["would recompress to %0"] enlist " " sv string zd)
      ];
     tmpF:.Q.dd[tDir;`$string[ck],".recomp.tmp"];
-    if[tmpF~key tmpF;@[hdel;tmpF;{}]];
+    tmpH:.Q.dd[tDir;`$string[ck],".recomp.tmp#"];
+    cln:{[a;b] if[a~key a;@[hdel;a;{}]]; if[b~key b;@[hdel;b;{}]]};
+    cln[tmpF;tmpH];
     cRes:@[{-19!(x;y;"i"$z 0;"i"$z 1;"i"$z 2); `ok`err!(1b;"")}[fp;tmpF;];zd;{[e] `ok`err!(0b;e)}];
     if[not cRes`ok;
-     if[tmpF~key tmpF;@[hdel;tmpF;{}]];
-     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origPhys%1048576f;origPhys%1048576f;0f;0b;.bt.print["-19! failed: %0"] enlist cRes`err)
+     cln[tmpF;tmpH];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origTot%1048576f;origTot%1048576f;0f;0b;.bt.print["-19! failed: %0"] enlist cRes`err)
      ];
     stNew:@[-21!;tmpF;{()}];
-    newComp:(99h=type stNew) and `compressedLength in key stNew;
+    newComp:$[99h=type stNew;`compressedLength in key stNew;0b];
     newPhys:$[newComp;"j"$stNew`compressedLength;"j"$@[hcount;tmpF;0j]];
     newUncomp:$[newComp;"j"$stNew`uncompressedLength;newPhys];
-    if[(not newUncomp=origUncomp) or ((zd[1]>0j) and not newComp);
-     @[hdel;tmpF;{}];
-     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origPhys%1048576f;origPhys%1048576f;0f;0b;"verification mismatch")
+    hasTmpH:tmpH~key tmpH;
+    stNewH:$[hasTmpH;@[-21!;tmpH;{()}];()];
+    newCompH:$[hasTmpH and 99h=type stNewH;`compressedLength in key stNewH;0b];
+    newPhysH:$[not hasTmpH;0j;newCompH;"j"$stNewH`compressedLength;"j"$@[hcount;tmpH;0j]];
+    newUncompH:$[not hasTmpH;0j;newCompH;"j"$stNewH`uncompressedLength;newPhysH];
+    newTot:newPhys + newPhysH;
+    hMismatch:hasH and ((not hasTmpH) or (not newUncompH=origUncompH));
+    if[(not newUncomp=origUncomp) or hMismatch or ((zd[1]>0j) and not newComp);
+     cln[tmpF;tmpH];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origTot%1048576f;origTot%1048576f;0f;0b;"verification mismatch")
      ];
-    if[(ctx`onlySm) and newPhys >= origPhys;
-     @[hdel;tmpF;{}];
-     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_larger;origPhys%1048576f;origPhys%1048576f;0f;1b;"compressed size not smaller")
+    if[(ctx`onlySm) and newTot >= origTot;
+     cln[tmpF;tmpH];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`skip_larger;origTot%1048576f;origTot%1048576f;0f;1b;"compressed size not smaller")
      ];
     mvOk:@[{.dbmaint.io.moveFile[x;y]; 1b}[tmpF;];fp;{0b}];
-    if[not mvOk;
-     if[tmpF~key tmpF;@[hdel;tmpF;{}]];
-     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origPhys%1048576f;origPhys%1048576f;0f;0b;"swap failed (file locked?)")
+    if[mvOk and hasH and hasTmpH;
+     mvOk:@[{.dbmaint.io.moveFile[x;y]; 1b}[tmpH;];fpH;{0b}];
      ];
-    enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`recompress;origPhys%1048576f;newPhys%1048576f;(origPhys-newPhys)%1048576f;1b;.bt.print["zd=%0"] enlist " " sv string zd)
+    if[not mvOk;
+     cln[tmpF;tmpH];
+     :enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`error;origTot%1048576f;origTot%1048576f;0f;0b;"swap failed (file locked?)")
+     ];
+    enlist `date`tname`col`action`beforeMB`afterMB`freedMB`ok`detail!(dv;tn;ck;`recompress;origTot%1048576f;newTot%1048576f;(origTot-newTot)%1048576f;1b;.bt.print["zd=%0"] enlist " " sv string zd)
     }[ctx;dv;tn;tDir;] each cKs
    }[ctx;dv;pDir;] each tKs
   }[ctx]'[dParts;dVals];
