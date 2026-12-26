@@ -74,8 +74,8 @@ jobs:
     name: kdb+ Full Suite (Linux)
     needs: static-checks
     runs-on: ubuntu-latest
-    # Runs automatically once Q_ARCHIVE_URL and Q_LICENSE_B64 repository secrets are configured
-    if: ${{ secrets.Q_ARCHIVE_URL != '' && secrets.Q_LICENSE_B64 != '' }}
+    # Runs automatically once repository variable ENABLE_KDB_CI=true and Q_ARCHIVE_URL/Q_LICENSE_B64 secrets are configured
+    if: ${{ vars.ENABLE_KDB_CI == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -100,7 +100,7 @@ jobs:
     name: kdb+ Full Suite (Windows)
     needs: static-checks
     runs-on: windows-latest
-    if: ${{ secrets.Q_ARCHIVE_URL_WIN != '' && secrets.Q_LICENSE_B64 != '' }}
+    if: ${{ vars.ENABLE_KDB_CI == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
