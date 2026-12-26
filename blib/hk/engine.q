@@ -105,16 +105,18 @@ d).hk.eng.isCompressed
  if[not dFile~key dFile;:0b];
  cs:@[get;dFile;0#`];
  if[(not 11h=type cs) or 0=count cs;:0b];
- / Check any column file for rows (>0 rows when readable without sym, or >16 bytes header for enum cols)
+ / Check any column file for rows without reading large splayed columns into RAM
  any {[tblDir;c]
   cf:.Q.dd[tblDir;c];
   if[not cf~key cf;:0b];
+  sz:@[hcount;cf;0j];
+  / Any splayed column > 4096B (max empty KDB+ 4.x enum header) definitely has > 0 rows
+  if[sz > 4096j;:1b];
   res:@[{0<count get x};cf;{`err}];
   if[1b~res;:1b];
   if[0b~res;:0b];
-  / Enumerated sym column without sym in memory: splayed vector file > 16B header implies >0 rows
-  sz:@[hcount;cf;0j];
-  sz > 16j
+  / Unloaded enum column <= 4096B (KDB+ 4.x empty enum = 4096B, KDB+ 3.x empty = 16B)
+  (sz > 16j) and sz <> 4096j
   }[tblDir;] each cs
  }
 
@@ -168,6 +170,16 @@ d).hk.eng.detectCompressor
  s
  }
 
+.hk.eng.safeOsPath:{[p]
+ s:.hk.eng.toStr p;
+ if[0=count s;:0b];
+ not any s in "\r\n\t\"'`$&|;<>^%!"
+ }
+
+d).hk.eng.safeOsPath
+ Validate that a filesystem path contains no control characters or shell metacharacters before passing to an OS command
+ q) .hk.eng.safeOsPath "C:/data/dev/hdb"
+
 .hk.eng.compressFile:{[srcPath;tool]
  p:.hk.eng.stripColon srcPath;
  hSrc:hsym `$p;
@@ -176,6 +188,9 @@ d).hk.eng.detectCompressor
  if[tool=`none;:`ok`outPath`bytesBefore`bytesAfter`error!(0b;"";b0;b0;"compressor_none")];
  outP:$[tool=`zstd;p,".zst";tool=`gzip;p,".gz";tool=`zip;p,".zip";""];
  if[0=count outP;:`ok`outPath`bytesBefore`bytesAfter`error!(0b;"";b0;0j;"unknown_tool")];
+ if[not .hk.eng.safeOsPath[p] and .hk.eng.safeOsPath outP;
+  :`ok`outPath`bytesBefore`bytesAfter`error!(0b;outP;b0;0j;"unsafe_path")
+  ];
  hOut:hsym `$outP;
  / Execute compression without deleting source until verified
  ok:$[tool=`zstd;
@@ -262,12 +277,12 @@ d).hk.eng.compressFile
   dt:.hk.eng.extractDate dn;
   if[(null dt) or dt >= today;:()];
   age:"j"$today - dt;
-  du:.hk.eng.dirUsage dp;
-  sz:du`bytes;
   if[reqHdb and not .hk.eng.hdbPartReady[hdbDir;dt;today];
-   :enlist `env`category`path`dt`ageDays`bytes`action`reason!(ev;`staging;dp;dt;age;sz;`skip_no_hdb;"hdb partition missing or empty")
+   du:.hk.eng.dirUsage dp;
+   :enlist `env`category`path`dt`ageDays`bytes`action`reason!(ev;`staging;dp;dt;age;du`bytes;`skip_no_hdb;"hdb partition missing or empty")
    ];
   act:$[age > stD;`prune_dir;`keep];
+  sz:$[act=`prune_dir;(.hk.eng.dirUsage dp)`bytes;0j];
   rsn:$[act=`prune_dir;.bt.print["staging age=%0d > stagingDays=%1d"] (age;stD);.bt.print["within stagingDays (age=%0d)"] enlist age];
   enlist `env`category`path`dt`ageDays`bytes`action`reason!(ev;`staging;dp;dt;age;sz;act;rsn)
   }[ev;dirPath;hdbDir;today;stD;reqHdb;] each ds;
@@ -329,12 +344,14 @@ d).hk.eng.planCustomDir
    :enlist `time`env`category`action`path`dt`bytesBefore`bytesAfter`ok`detail!(now;r`env;r`category;`compress;r`path;r`dt;res`bytesBefore;res`bytesAfter;res`ok;$[res`ok;.bt.print["compressed -> %0"] enlist res`outPath;res`error])
    ];
   if[act=`prune;
-   ok:@[{hdel hsym `$x; 1b};r`path;{0b}];
-   :enlist `time`env`category`action`path`dt`bytesBefore`bytesAfter`ok`detail!(now;r`env;r`category;`prune;r`path;r`dt;r`bytes;$[ok;0j;r`bytes];ok;$[ok;"deleted file";"hdel failed"])
+   res:@[{hdel hsym `$x; `ok`err!(1b;"")};r`path;{[e] `ok`err!(0b;.hk.eng.toStr e)}];
+   bAfter:$[res`ok;0j;@[hcount;hsym `$r`path;r`bytes]];
+   :enlist `time`env`category`action`path`dt`bytesBefore`bytesAfter`ok`detail!(now;r`env;r`category;`prune;r`path;r`dt;r`bytes;bAfter;res`ok;$[res`ok;"deleted file";.bt.print["hdel failed: %0"] enlist res`err])
    ];
   if[act=`prune_dir;
-   ok:@[{.os.hdel x; 1b};r`path;{0b}];
-   :enlist `time`env`category`action`path`dt`bytesBefore`bytesAfter`ok`detail!(now;r`env;r`category;`prune_dir;r`path;r`dt;r`bytes;$[ok;0j;r`bytes];ok;$[ok;"deleted dir";"os.hdel failed"])
+   res:@[{.os.hdel x; `ok`err!(1b;"")};r`path;{[e] `ok`err!(0b;.hk.eng.toStr e)}];
+   bAfter:$[res`ok;0j;(.hk.eng.dirUsage r`path)`bytes];
+   :enlist `time`env`category`action`path`dt`bytesBefore`bytesAfter`ok`detail!(now;r`env;r`category;`prune_dir;r`path;r`dt;r`bytes;bAfter;res`ok;$[res`ok;"deleted dir";.bt.print["os.hdel failed: %0"] enlist res`err])
    ];
   ()
   }[tool;dryRun;] each todo;
@@ -356,24 +373,89 @@ d).hk.eng.physBytes
  Return actual physical bytes on disk for file handle h (compressedLength via -21! if kdb+-compressed, else hcount)
  q) .hk.eng.physBytes `:data/hdb/2026.12.24/trade/time
 
-.hk.eng.dirUsageEx:{[dirPath;excludePrefix]
+.hk.eng.dirUsageQ:{[dirPath;excludePrefix]
  if[0=count dirPath;:`files`bytes!(0j;0j)];
- p:.self.normPath dirPath;
+ p:.hk.eng.stripColon dirPath;
  h:hsym `$p;
  if[()~key h;:`files`bytes!(0j;0j)];
  if[h~key h;:`files`bytes!(1j;.hk.eng.physBytes h)];
- tr:@[.os.tree;h;{()}];
+ ex:.hk.eng.stripColon excludePrefix;
+ while[(1<count ex) and "/"=last ex;ex:-1_ex];
+ ign:$[0<count ex;enlist[ex],enlist ex,"/*";1#`];
+ tr:@[.os.treeIgnore[ign;];h;{()}];
  if[(not 98h=type tr) or 0=count tr;:`files`bytes!(0j;0j)];
  fs:exec fullPath from tr where {x~key x}@'fullPath;
- ex:.self.normPath excludePrefix;
- if[(0<count ex) and 0<count fs;
-  if[":"=first ex;ex:1_ex];
-  exPfx:$["/"=last ex;ex;ex,"/"];
-  fs:fs where not {[pfx;f] s:1_string f; (s like pfx,"*") or s~(-1_pfx)}[exPfx;] each fs;
-  ];
  if[0=count fs;:`files`bytes!(0j;0j)];
  sz:sum .hk.eng.physBytes each fs;
  `files`bytes!(count fs;"j"$sz)
+ }
+
+.hk.eng.parseCountBytes:{[lines]
+ if[0=count lines;:()!()];
+ nonEmpty:lines where 0<count each trim each lines;
+ if[0=count nonEmpty;:()!()];
+ ln:trim last nonEmpty;
+ parts:"," vs ln;
+ if[2<>count parts;:()!()];
+ n:"J"$trim parts 0;
+ b:"J"$trim parts 1;
+ if[(null n) or (null b) or (n<0j) or b<0j;:()!()];
+ `files`bytes!(n;b)
+ }
+
+.hk.eng.dirUsageOs:{[p;ex]
+ if[not .hk.eng.safeOsPath p;:()!()];
+ if[(0<count ex) and not .hk.eng.safeOsPath ex;:()!()];
+ if["w"~.self.os;
+  wp:ssr[p;"/";"\\"];
+  wex:ssr[ex;"/";"\\"];
+  while[(3<count wex) and "\\"=last wex;wex:-1_wex];
+  ps:.bt.print["powershell -NoProfile -NonInteractive -Command \"$n=0L;$b=0L;$p='%p%';$ex='%ex%';if($ex){$ex=[IO.Path]::GetFullPath($ex).TrimEnd('\\','/')};$s=[Collections.Generic.Stack[IO.DirectoryInfo]]::new();$s.Push([IO.DirectoryInfo]::new($p));while($s.Count -gt 0){$c=$s.Pop();if($ex -and $c.FullName.TrimEnd('\\','/').Equals($ex,[StringComparison]::OrdinalIgnoreCase)){continue};try{foreach($f in $c.EnumerateFiles()){$n++;$b+=$f.Length};foreach($d in $c.EnumerateDirectories()){$s.Push($d)}}catch{}};Write-Output ($n.ToString()+','+$b.ToString())\""] `p`ex!(wp;wex);
+  out:@[system;ps;{()}];
+  :.hk.eng.parseCountBytes out
+  ];
+ if["l"~.self.os;
+  uex:ex;
+  while[(1<count uex) and "/"=last uex;uex:-1_uex];
+  cmd:$[0<count uex;
+   .bt.print["find '%dir%' -maxdepth 0 -printf '' >/dev/null 2>&1 && find '%dir%' \\( -path '%ex%' -o -path '%ex%/*' \\) -prune -o -type f -printf '%s\\n' 2>/dev/null | awk '{n++;s+=$1}END{printf \"%d,%.0f\\n\",n+0,s+0}'"] `dir`ex!(p;uex);
+   .bt.print["find '%dir%' -maxdepth 0 -printf '' >/dev/null 2>&1 && find '%dir%' -type f -printf '%s\\n' 2>/dev/null | awk '{n++;s+=$1}END{printf \"%d,%.0f\\n\",n+0,s+0}'"] enlist[`dir]!enlist p];
+  out:@[system;cmd;{()}];
+  :.hk.eng.parseCountBytes out
+  ];
+ if["m"~.self.os;
+  uex:ex;
+  while[(1<count uex) and "/"=last uex;uex:-1_uex];
+  cmd:$[0<count uex;
+   .bt.print["[ -d '%dir%' ] && find '%dir%' \\( -path '%ex%' -o -path '%ex%/*' \\) -prune -o -type f -exec stat -f '%z' {} + 2>/dev/null | awk '{n++;s+=$1}END{printf \"%d,%.0f\\n\",n+0,s+0}'"] `dir`ex!(p;uex);
+   .bt.print["[ -d '%dir%' ] && find '%dir%' -type f -exec stat -f '%z' {} + 2>/dev/null | awk '{n++;s+=$1}END{printf \"%d,%.0f\\n\",n+0,s+0}'"] enlist[`dir]!enlist p];
+  out:@[system;cmd;{()}];
+  :.hk.eng.parseCountBytes out
+  ];
+ ()!()
+ }
+
+.hk.eng.dirUsageEx:{[dirPath;excludePrefix]
+ if[0=count dirPath;:`files`bytes!(0j;0j)];
+ p:.hk.eng.stripColon dirPath;
+ h:hsym `$p;
+ ks:key h;
+ if[()~ks;:`files`bytes!(0j;0j)];
+ if[h~ks;:`files`bytes!(1j;.hk.eng.physBytes h)];
+ if[(11h=type ks) and 0=count ks;:`files`bytes!(0j;0j)];
+ ex:.hk.eng.stripColon excludePrefix;
+ / Fast pure-Q path for small flat directories (<= 200 files, no subdirs -> avoids shell startup overhead)
+ if[(11h=type ks) and (count ks)<=200j;
+  ch:.Q.dd[h;] each ks;
+  hasSub:any 11h=type each key each ch;
+  if[not hasSub;
+   sz:sum .hk.eng.physBytes each ch;
+   :`files`bytes!(count ch;"j"$sz)
+   ];
+  ];
+ res:.hk.eng.dirUsageOs[p;ex];
+ if[(99h=type res) and all `files`bytes in key res;:res];
+ .hk.eng.dirUsageQ[p;ex]
  }
 
 .hk.eng.dirUsage:{[dirPath] .hk.eng.dirUsageEx[dirPath;""] }
@@ -383,11 +465,12 @@ d).hk.eng.dirUsage
  q) .hk.eng.dirUsage "/tmp"
 
 .hk.eng.volFreeInfo:{[path]
- p:.self.normPath path;
+ p:.hk.eng.stripColon path;
  if[0=count p;:`freeMB`totalMB`freePct!(0n;0n;0n)];
  if["w"~.self.os;
   drv:$[(2<=count p) and ":"=p 1;1#p;"C"];
-  ps:.bt.print["powershell -NoProfile -Command \"$d=[System.IO.DriveInfo]::new('%0'); Write-Output ($d.AvailableFreeSpace.ToString()+','+$d.TotalSize.ToString())\""] enlist drv;
+  if[not (first drv) in .Q.A,.Q.a;drv:"C"];
+  ps:.bt.print["powershell -NoProfile -NonInteractive -Command \"$d=[System.IO.DriveInfo]::new('%0'); Write-Output ($d.AvailableFreeSpace.ToString()+','+$d.TotalSize.ToString())\""] enlist drv;
   out:@[system;ps;{()}];
   if[0=count out;:`freeMB`totalMB`freePct!(0n;0n;0n)];
   parts:"," vs trim first out;
@@ -396,7 +479,8 @@ d).hk.eng.dirUsage
   if[(null fb) or (null tb) or tb<=0;:`freeMB`totalMB`freePct!(0n;0n;0n)];
   :`freeMB`totalMB`freePct!(fb%1048576f;tb%1048576f;100f*fb%tb)
   ];
- out:@[system;.bt.print["df -Pm \"%0\" | tail -n 1"] enlist p;{()}];
+ if[not .hk.eng.safeOsPath p;:`freeMB`totalMB`freePct!(0n;0n;0n)];
+ out:@[system;.bt.print["df -Pm '%0' | tail -n 1"] enlist p;{()}];
  if[0=count out;:`freeMB`totalMB`freePct!(0n;0n;0n)];
  toks:(" " vs trim first out) except enlist "";
  if[4>count toks;:`freeMB`totalMB`freePct!(0n;0n;0n)];
@@ -409,17 +493,66 @@ d).hk.eng.volFreeInfo
  Query volume free space (freeMB, totalMB, freePct) for the filesystem containing path across Windows and Linux/macOS
  q) .hk.eng.volFreeInfo "."
 
+.hk.eng.diskBatchWin:{[items]
+ / Batch all (env, subdir, path, ex) rows into 1 PowerShell call via UTF-8 TSV manifest (zero path cmdline interpolation)
+ if[0=count items;:()!()];
+ if[any {[r] any (r[`path],r[`ex]) in "\r\n\t"} each items;:()!()];
+ mf:.self.normPath[.self.userTmp],"/hk_du_",string[.z.i],"_",string["j"$.z.P],".tsv";
+ if[not .hk.eng.safeOsPath mf;:()!()];
+ hMf:hsym `$mf;
+ lines:{[r]
+  wp:ssr[.hk.eng.stripColon r`path;"/";"\\"];
+  wex:ssr[.hk.eng.stripColon r`ex;"/";"\\"];
+  while[(3<count wex) and "\\"=last wex;wex:-1_wex];
+  "\t" sv (string r`env;string r`subdir;wp;wex)
+  } each items;
+ wrote:@[{x 0: y; 1b}[hMf;];lines;{0b}];
+ if[not wrote;:()!()];
+ wmf:ssr[mf;"/";"\\"];
+ ps:.bt.print["powershell -NoProfile -NonInteractive -Command \"foreach($ln in [IO.File]::ReadAllLines('%mf%')){$a=$ln.Split([char]9);$n=0L;$b=0L;$p=$a[2];$ex=$a[3];if([IO.File]::Exists($p)){$n=1L;$b=([IO.FileInfo]::new($p)).Length}elseif([IO.Directory]::Exists($p)){if($ex){$ex=[IO.Path]::GetFullPath($ex).TrimEnd('\\','/')};$s=[Collections.Generic.Stack[IO.DirectoryInfo]]::new();$s.Push([IO.DirectoryInfo]::new($p));while($s.Count -gt 0){$c=$s.Pop();if($ex -and $c.FullName.TrimEnd('\\','/').Equals($ex,[StringComparison]::OrdinalIgnoreCase)){continue};try{foreach($f in $c.EnumerateFiles()){$n++;$b+=$f.Length};foreach($d in $c.EnumerateDirectories()){$s.Push($d)}}catch{}}};Write-Output ($a[0]+','+$a[1]+','+$n.ToString()+','+$b.ToString())}\""] enlist[`mf]!enlist wmf;
+ out:@[system;ps;{()}];
+ @[hdel;hMf;{()}];
+ out:out where 0<count each trim each out;
+ if[(count out)<>count items;:()!()];
+ parsed:{[ln]
+  parts:"," vs trim ln;
+  if[4<>count parts;:()];
+  n:"J"$parts 2; b:"J"$parts 3;
+  if[(null n) or (null b) or (n<0j) or b<0j;:()];
+  enlist `k`files`bytes!(`$parts[0],":",parts[1];n;b)
+  } each out;
+ rows:raze parsed;
+ if[(count rows)<>count items;:()!()];
+ exec k!(files,'bytes) from rows
+ }
+
 .hk.eng.diskReport:{[envSpecs;now]
  if[(not 98h=type envSpecs) or 0=count envSpecs;:.hk.eng.emptyDisk[]];
- rows:raze {[now;r]
-  vf:.hk.eng.volFreeInfo r`dataDir;
+ vDrv:{[d] p:.hk.eng.stripColon d; $["w"~.self.os; (upper $[(2<=count p) and ":"=p 1;1#p;"C"]),":/"; p]};
+ vKeys:distinct vDrv each envSpecs`dataDir;
+ vMap:vKeys!.hk.eng.volFreeInfo each vKeys;
+ items:raze {[r]
+  stg:.hk.eng.toStr r`stagingDir;
+  (`env`subdir`path`ex!(r`env;`tick;.hk.eng.toStr r`tickDir;"");
+   `env`subdir`path`ex!(r`env;`replay;.hk.eng.toStr r`replayDir;stg);
+   `env`subdir`path`ex!(r`env;`staging;stg;"");
+   `env`subdir`path`ex!(r`env;`hdb;.hk.eng.toStr r`hdbDir;""))
+  } each envSpecs;
+ batch:$["w"~.self.os;.hk.eng.diskBatchWin items;()!()];
+ useBatch:(99h=type batch) and (count batch)=count items;
+ ctx:`now`vDrv`vMap`batch`useBatch!(now;vDrv;vMap;batch;useBatch);
+ rows:raze {[ctx;r]
+  vf:ctx[`vMap] ctx[`vDrv] r`dataDir;
   subs:`tick`replay`staging`hdb!(r`tickDir;r`replayDir;r`stagingDir;r`hdbDir);
   stg:r`stagingDir;
-  raze {[now;ev;vf;subs;stg;k]
-   u:$[k=`replay;.hk.eng.dirUsageEx[subs k;stg];.hk.eng.dirUsage subs k];
-   enlist `time`env`subdir`files`usedMB`freeVolMB`freeVolPct!(now;ev;k;u`files;u[`bytes]%1048576f;vf`freeMB;vf`freePct)
-   }[now;r`env;vf;subs;stg;] each key subs
-  }[now;] each envSpecs;
+  raze {[ctx;ev;vf;subs;stg;k]
+   bk:`$string[ev],":",string k;
+   u:$[ctx`useBatch;
+    [pair:ctx[`batch] bk; `files`bytes!(pair 0;pair 1)];
+    $[k=`replay;.hk.eng.dirUsageEx[subs k;stg];.hk.eng.dirUsage subs k]];
+   enlist `time`env`subdir`files`usedMB`freeVolMB`freeVolPct!(ctx`now;ev;k;u`files;u[`bytes]%1048576f;vf`freeMB;vf`freePct)
+   }[ctx;r`env;vf;subs;stg;] each key subs
+  }[ctx;] each envSpecs;
  if[0=count rows;:.hk.eng.emptyDisk[]];
  rows
  }

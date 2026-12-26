@@ -114,6 +114,39 @@
       vf:.hk.eng.volFreeInfo cDir;
       (1=count pl) and (`prune=first pl`action) and (2=du`files) and (0<du`bytes) and (0<vf`freeMB) and (0<vf`freePct)
       }]
+    .qtx.shouldTrue[`1;"safeOsPath, dirUsageEx vs dirUsageQ parity (incl. compressed HDB & excludePrefix), and empty-enum splayHasData";{
+      safeOk:(.hk.eng.safeOsPath "C:/data/my plant/hdb") and
+        (.hk.eng.safeOsPath "/tmp/hk_test/hdb") and
+        (not .hk.eng.safeOsPath "C:/tmp/a&b") and
+        (not .hk.eng.safeOsPath "C:/tmp/a|b") and
+        (not .hk.eng.safeOsPath "C:/tmp/a'b") and
+        (not .hk.eng.safeOsPath "C:/tmp/$x") and
+        (not .hk.eng.safeOsPath "C:/tmp/%TEMP%") and
+        (not .hk.eng.safeOsPath "");
+      base:.hk1.tmp,"/par_test";
+      / Create compressed splayed HDB partition + empty 0-row enum partition
+      .import.require`dbmaint;
+      oldZd:@[value;`.z.zd;0 0 0];
+      .z.zd:.dbmaint.defaultZd[];
+      t0:([]time:`timestamp$();sym:`$();px:`float$());
+      t1:([]time:2026.12.20D00:00:00.000000000+til 500;sym:500#`AAPL`MSFT;px:500#100f);
+      (hsym `$base,"/hdb/2026.12.19/empty_tbl/") set .Q.en[hsym `$base,"/hdb";t0];
+      (hsym `$base,"/hdb/2026.12.20/trade/") set .Q.en[hsym `$base,"/hdb";t1];
+      .z.zd:oldZd;
+      emptyOk:not .hk.eng.hdbPartReady[base,"/hdb";2026.12.19;2026.12.24];
+      nonEmptyOk:.hk.eng.hdbPartReady[base,"/hdb";2026.12.20;2026.12.24];
+      / Compare OS fast path (dirUsageEx) vs pure-Q fallback (dirUsageQ)
+      duOs:.hk.eng.dirUsageEx[base,"/hdb";""];
+      duQ:.hk.eng.dirUsageQ[base,"/hdb";""];
+      parOk:(duOs~duQ) and (0<duOs`files) and (0<duOs`bytes);
+      / Verify excludePrefix skips nested staging in both OS and pure-Q paths
+      (hsym `$base,"/rep/log_1") 0: enlist "replay log";
+      (hsym `$base,"/rep/hdb/staging/2026.12.20/0/trade/") set ([]time:enlist 2026.12.20D00:00:00.000000000;px:enlist 1f);
+      exOs:.hk.eng.dirUsageEx[base,"/rep";base,"/rep/hdb/staging"];
+      exQ:.hk.eng.dirUsageQ[base,"/rep";base,"/rep/hdb/staging"];
+      exOk:(exOs~exQ) and (1j=exOs`files) and (0<exOs`bytes);
+      safeOk and emptyOk and nonEmptyOk and parOk and exOk
+      }]
     .qtx.nil
     ]
 
