@@ -226,6 +226,8 @@ d).import.getConfig
 .import.cfgDir:{[p]
  s:.self.normPath $[10h=type p;p;string p];
  if[(0<count s) and ":"=first s;s:1_s];
+ isAbs:$[(2<=count s) and ":"=s 1;1b;(0<count s) and "/"=first s;1b;0b];
+ if[not isAbs;s:.import.collapsePath .self.getCwd[],"/",s];
  "/" sv -1_"/" vs s
  }
 

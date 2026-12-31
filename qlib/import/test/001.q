@@ -165,7 +165,8 @@
       .import.json:`$ovCfg;
       .import.init[];
       okOv:(r2~.import.repository.con`relrepo) and ((r1,"/qlib")~.import.repository.con`relsub);
-      okDev and okOv
+      okBare:(.self.getCwd[]~.import.cfgDir `:bare.json);
+      okDev and okOv and okBare
       }]
     .qtx.nil
     ]
