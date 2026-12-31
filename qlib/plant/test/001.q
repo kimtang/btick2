@@ -50,6 +50,19 @@
       eArg:`repo`plant`root`jobj!(`btick2;`empty;`$.plnt.tmp;()!());
       (0=count .plant.process eArg) and (0=count .plant.schema eArg) and (0=count .plant.dataDir ()!())
       }]
+    .qtx.shouldTrue[`6;"dataDir.s expands %root%, %plant%, %env% while preserving literal paths";{
+      r:`$.plnt.tmp;
+      dj:`global`envA`envB`envC!(
+        `envA`envB`envC!(`basePort`host.s!(31100;"localhost");`basePort`host.s!(31200;"localhost");`basePort`host.s!(31300;"localhost"));
+        `dataDir.s`process!("%root%/data";enlist[`bus]!enlist `lib`arg!("setPort";enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 1"));
+        `dataDir.s`process!("%root%/custom_%plant%_%env%";enlist[`bus]!enlist `lib`arg!("setPort";enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 1"));
+        `dataDir.s`process!(.plnt.tmp,"/literal_data";enlist[`bus]!enlist `lib`arg!("setPort";enlist[`setPort]!enlist enlist[`port.q]!enlist "%basePort% + 1"))
+        );
+      p:.plant.process `repo`plant`root`jobj!(`btick2;`mypl;r;dj);
+      ((`$.plnt.tmp,"/data")~first exec dataDir from p where env=`envA) and
+      ((`$.plnt.tmp,"/custom_mypl_envB")~first exec dataDir from p where env=`envB) and
+      ((`$.plnt.tmp,"/literal_data")~first exec dataDir from p where env=`envC)
+      }]
     .qtx.nil
     ]
   .qtx.testCase[`plantExtendsAndMulti;"extends inheritance, cycle check, external schemas, and multi-instance"][

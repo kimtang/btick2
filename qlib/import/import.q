@@ -223,6 +223,43 @@ d).import.getConfig
  q) .import.getConfig `custom
  q) .import.getConfig "./myproj.json"
 
+.import.cfgDir:{[p]
+ s:.self.normPath $[10h=type p;p;string p];
+ if[(0<count s) and ":"=first s;s:1_s];
+ "/" sv -1_"/" vs s
+ }
+
+.import.collapsePath:{[s]
+ s:.self.normPath s;
+ leadSlash:(0<count s) and "/"=first s;
+ parts:"/" vs s;
+ parts:parts where not parts~\:enlist ".";
+ out:{[acc;seg]
+  if[seg~"";:acc];
+  if[seg~"..";
+   if[0<count acc;
+    la:last acc;
+    if[(not la~"..") and not (2=count la) and ":"=la 1;:-1_acc];
+    ];
+   ];
+  acc,enlist seg
+  }/[();parts];
+ res:"/" sv out;
+ if[(2=count res) and ":"=res 1;res,:"/"];
+ $[leadSlash;"/",res;res]
+ }
+
+.import.resolveRel:{[baseDir;p]
+ if[-10h=type p;p:enlist p];
+ d:$[0<count baseDir;.self,.bt.md[`configDir] baseDir;.self];
+ s:.self.normPath .bt.print[p] d;
+ if[0=count s;:s];
+ isAbs:$[(2<=count s) and ":"=s 1;1b;(0<count s) and "/"=first s;1b;(0<count s) and ":"=first s;1b;0b];
+ if[isAbs or 0=count baseDir;:s];
+ if[s~enlist ".";:baseDir];
+ .import.collapsePath baseDir,"/",s
+ }
+
 .import.readPath:{[x]
  empty:flip`name`path!(`$();`$());
  if[not x ~ key x;:empty];
@@ -232,13 +269,15 @@ d).import.getConfig
  if[(not 99h=type dependsOn) or not `config in key dependsOn;:empty];
  config0:dependsOn`config;
  if[(not 99h=type config0) or 0=count config0;:empty];
+ baseDir:.import.cfgDir x;
  tbl:flip`name`path!(key config0;{[v] $[99h=type v;v`path;v]}@'value config0);
- tbl:update path:{[name;p]
+ tbl:update path:{[baseDir;name;p]
+  if[-10h=type p;p:enlist p];
   if[(10h=type p) and p like "home";:`$.bt.print[":%home%/%name%.json"] .self,.bt.md[`name]name];
-  if[10h=type p;:hsym `$.self.normPath p];
+  if[10h=type p;:hsym `$.import.resolveRel[baseDir;p]];
   if[-11h=type p;:hsym p];
   `
-  }'[name;path] from tbl;
+  }[baseDir]'[name;path] from tbl;
  select from tbl where not null path
  }
 
@@ -252,15 +291,18 @@ d).import.pconfig
  Convert a nested config dictionary whose leaf keys end in kdb+ type chars into typed values
  q) .import.pconfig `a`b!(enlist[`J]!enlist "42";enlist[`S]!enlist "ok")
 
-.import.extRepo:{[cfg]
+.import.extRepoAt:{[cfg;cfgPath]
  empty:flip`name`path!(`$();());
  if[(not 99h=type cfg) or not `dependsOn in key cfg;:empty];
  dep:cfg`dependsOn;
  if[(not 99h=type dep) or not `repository in key dep;:empty];
  r:dep`repository;
  if[(not 99h=type r) or 0=count r;:empty];
- ([]name:key r; path:{p:$[99h=type x;x`path;x]; $[10h=type p;.bt.print[p] .self;p]}@'value r)
+ baseDir:$[max cfgPath~/:(`;::;"");"";.import.cfgDir cfgPath];
+ ([]name:key r; path:{[baseDir;x] p:$[99h=type x;x`path;x]; $[10h=abs type p;.import.resolveRel[baseDir;p];p]}[baseDir;]@'value r)
  }
+
+.import.extRepo:{[cfg] .import.extRepoAt[cfg;`] }
 
 .import.init:{
  default:`$.bt.print[":%btick2%/qlib/repository/template/config/default.json"] .self;
@@ -279,12 +321,14 @@ d).import.pconfig
   :()
   ];
  allConfigs:update cfg:{[p] @[{.json.k .j.k "c"$read1 x};p;{[p;e] .bt.stdOut0[`error;`import] .bt.print["failed to parse config %0: %1"] (p;e); ()!()}[p]]}@'path from allConfigs;
- allRepositories:raze .import.extRepo@'allConfigs`cfg;
+ ordered:`priority xdesc allConfigs;
+ allRepositories:raze .import.extRepoAt'[ordered`cfg;ordered`path];
  allRepositories:select from allRepositories where (10h=type each path), not {()~key hsym `$.self.normPath x}@'path;
  allRepositories:update path:.self.normPath each path from allRepositories;
+ allRepositories:0!select last path by name from allRepositories;
  .import.allConfig:allConfigs;
  .import.repository.con:((1#`btick2)!enlist .self.btick2),exec name!path from allRepositories;
- .import.config:.util.deepMerge over exec cfg from `priority xdesc allConfigs;
+ .import.config:.util.deepMerge over exec cfg from ordered;
  }
 
 d).import.init

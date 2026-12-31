@@ -197,6 +197,19 @@
       debOk:(rc1=rcBefore+1j) and rc1=.hk.runCnt;
       (0j=repFiles) and (0<stgFiles) and ignOk and debOk
       }]
+    .qtx.shouldTrue[`2;"hk.init expands %dataDir% and %root% placeholders in custom dirs[].path";{
+      hkProc:first select from .hk1.process where luid=`admin.hk;
+      hkProc[`arg;`hk;`dirs]:(
+        `name`path`pattern`rawDays`archiveDays`compress`requireHdbParity!(`d1;"%dataDir%/admin/sched/logs";"*.log";3j;14j;`none;0b);
+        `name`path`pattern`rawDays`archiveDays`compress`requireHdbParity!(`d2;"%root%/custom_logs";"*.log";3j;14j;`none;0b)
+        );
+      oldArg:$[`arg in key `.self;.self.arg;(::)];
+      .self.arg:`root`plant!(`$.hk1.tmp;`hktest);
+      .bt.action[`.hk.init] `process`proc0`schema!(.hk1.process;hkProc;.hk1.schema);
+      $[(::)~oldArg;if[`arg in key `.self;delete arg from `.self];.self.arg:oldArg];
+      ((.hk1.tmp,"/data/admin/sched/logs")~.hk.customDirs[0]`path) and
+      ((.hk1.tmp,"/custom_logs")~.hk.customDirs[1]`path)
+      }]
     .qtx.nil
     ]
   .qtx.nil;

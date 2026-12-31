@@ -12,7 +12,7 @@ d).repository.summary
 
 .repository.showAllRepository:{
  raze {[row]
-  t:.import.extRepo row`cfg;
+  t:.import.extRepoAt[row`cfg;row`path];
   if[0=count t;:flip`from0`name`path!(`$();`$();())];
   update from0:count[t]#row`name from t
   }@'.import.allConfig

@@ -233,7 +233,18 @@ d).hk.run
  exEnvs:$[10h=type exRaw;(`$trim each "," vs exRaw) except `;11h=abs type exRaw;(),exRaw;0#`];
  .hk.envSpecs:.hk.discoverEnvs[process;exEnvs];
  dirsRaw:getH[hArg;`dirs;()];
- .hk.customDirs:$[99h=type dirsRaw;enlist dirsRaw;98h=type dirsRaw;{x} each dirsRaw;0h=type dirsRaw;dirsRaw;()];
+ tmplDict:proc0;
+ if[`arg in key `.self;if[99h=type .self.arg;tmplDict:.self.arg,tmplDict]];
+ if[`dataDir in key tmplDict;tmplDict[`dataDir]:.hk.eng.stripColon tmplDict`dataDir];
+ if[`root in key tmplDict;tmplDict[`root]:.hk.eng.stripColon tmplDict`root];
+ rawDirs:$[99h=type dirsRaw;enlist dirsRaw;98h=type dirsRaw;{x} each dirsRaw;0h=type dirsRaw;dirsRaw;()];
+ .hk.customDirs:{[td;r]
+  if[(99h=type r) and `path in key r;
+   pRaw:.hk.eng.toStr r`path;
+   if[0<count pRaw;r[`path]:.self.normPath .bt.print[pRaw] td];
+   ];
+  r
+  }[tmplDict;] each rawDirs;
  .hk.history:.hk.eng.emptyEvents[];
  .hk.pendingEvents:.hk.eng.emptyEvents[];
  .hk.diskTbl:.hk.eng.emptyDisk[];

@@ -139,6 +139,34 @@
       .import.init[];
       (`local_cfg~gc`name) and ((hsym `$lf)~gc`path) and (42=.import.config`localVal) and (`tmprepo in key .import.repository.con)
       }]
+    .qtx.shouldTrue[`6;"init resolves config-relative paths (., ./sub, %configDir%) and lets root override child dependsOn.config repos";{
+      r1:.impt.tmp,"/relrepo";
+      r2:.impt.tmp,"/relrepo_override";
+      (hsym `$r1,"/qlib/rmod/rmod.q") 0: enlist ".impt.relOk:1b;";
+      (hsym `$r2,"/qlib/rmod/rmod.q") 0: enlist ".impt.relOk:2b;";
+      baseCfg:r1,"/base.json";
+      devCfg:r1,"/dev.json";
+      ovCfg:r2,"/override.json";
+      (hsym `$baseCfg) 0: enlist .j.j `pm2`dependsOn!(
+        enlist[`default]!enlist `repo.s`plant.s!("relrepo";"sol");
+        enlist[`repository]!enlist `relrepo`relsub!(enlist[`path]!enlist "."; enlist[`path]!enlist "%configDir%/qlib")
+        );
+      (hsym `$devCfg) 0: enlist .j.j `pm2`dependsOn!(
+        enlist[`default]!enlist enlist[`plant.s]!enlist "dev";
+        enlist[`config]!enlist enlist[`base]!enlist enlist[`path]!enlist "./base.json"
+        );
+      (hsym `$ovCfg) 0: enlist .j.j enlist[`dependsOn]!enlist `config`repository!(
+        enlist[`base]!enlist enlist[`path]!enlist "../relrepo/base.json";
+        enlist[`relrepo]!enlist enlist[`path]!enlist "."
+        );
+      .import.json:`$devCfg;
+      .import.init[];
+      okDev:(r1~.import.repository.con`relrepo) and ((r1,"/qlib")~.import.repository.con`relsub) and (`dev~.import.config . `pm2`default`plant) and (`relrepo~.import.config . `pm2`default`repo);
+      .import.json:`$ovCfg;
+      .import.init[];
+      okOv:(r2~.import.repository.con`relrepo) and ((r1,"/qlib")~.import.repository.con`relsub);
+      okDev and okOv
+      }]
     .qtx.nil
     ]
   .qtx.nil

@@ -144,15 +144,16 @@ d).plant.load
  global:$[`global in key jobj;.plant.jsonK jobj`global;()!()];
  envs:`global`extends _ jobj;
  if[0=count envs;:`global`env0!(global;()!())];
- env0:.plant.dmerge/[()!();{[global;k;v]
+ gBase:`root`dataDir`env`proc`plant!("%root%";"%dataDir%";"%env%";"%proc%";"%plant%");
+ env0:.plant.dmerge/[()!();{[global;gBase;k;v]
   g:$[k in key global;global k;()!()];
   rest:`process _ v;
-  out:$[0=count rest;()!();.plant.jsonK .j.k $[0=count g;.j.j rest;.bt.print[.j.j rest] g]];
+  out:$[0=count rest;()!();.plant.jsonK .j.k $[0=count g;.j.j rest;.bt.print[.j.j rest] gBase,g]];
   if[`process in key v;
    out:.plant.dset[out;`process;.plant.expandProcs[v`process;g]];
    ];
   (enlist k)!enlist out
-  }[global]'[key envs;value envs]];
+  }[global;gBase]'[key envs;value envs]];
  `global`env0!(global;env0)
  }
 
@@ -174,7 +175,7 @@ d).plant.dataDir
  empty:flip`uid`json`repo`plant`env`proc`lib`luid`arg`port`host`partition`clock`dataDir`pm2File`fileDir!(`$();`$();`$();`$();`$();`$();();`$();();0#0j;`$();`$();`$();`$();`$();`$());
  if[0=count env0;:empty];
  dd:.plant.dataDir jobj;
- dataDir:{[arg;x] key[x]!key[x]{[arg;x;y] (`$.bt.print["%root%/data/%plant%/%env%"] arg,.bt.md[`env]x)^y}[arg]'value x}[arg0] dd;
+ dataDir:{[arg;x] key[x]!key[x]{[arg;x;y] d:arg,.bt.md[`env]x; `$.bt.print[$[null y;"%root%/data/%plant%/%env%";string y]] d}[arg]'value x}[arg0] dd;
  allEnv:.util.ctable env0;
  jname:$[`getConfig in key `.import;(.import.getConfig .import.json)`name;.import.json];
  process:select json:jname,repo:arg0`repo,plant:arg0`plant,env:sym[;0],proc:sym[;2],lib:`${"," vs x}@'v from allEnv where (2<count each sym), sym[;1]=`process, {`lib=last x}@'sym;
