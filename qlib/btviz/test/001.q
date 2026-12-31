@@ -62,6 +62,7 @@
       choreo:.btviz.plantChoreography[pr;()!()];
       rep:.btviz.plantReport[`repo`plant!(`btick2;`cdb);()!()];
       bRep:.btviz.blibReport enlist[`lib]!enlist `heartbeat;
+      sRep:.btviz.blibReport enlist[`lib]!enlist `sched;
       procs:exec dispProc from pr`items;
       hdbRow:first select from pr[`items] where dispProc=`hdb;
       cdbRow:first select from pr[`items] where dispProc=`cdb;
@@ -69,7 +70,8 @@
       (0<count ss[choreo;".cdb.reload"]) and (0<count ss[choreo;".hdb.reload"]) and
       (0<count ss[choreo;".tick.logFiles"]) and (0<count ss[choreo;".tick.eod"]) and
       (0<count ss[choreo;".tick.add.schema"]) and (0<count ss[choreo;".tick.alter.schema"]) and
-      (0<count ss[rep;"Cross-Process Bus Choreography"]) and (0<count ss[bRep;".heartbeat"])
+      (0<count ss[rep;"Cross-Process Bus Choreography"]) and (0<count ss[bRep;".heartbeat"]) and
+      (0<count ss[sRep;".sched.loop"]) and (0<count ss[sRep;".sched.event"])
       }]
     .qtx.nil
     ]

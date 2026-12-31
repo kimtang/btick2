@@ -5,7 +5,7 @@ d)lib %btick2%/qlib/btviz/btviz.q
 
 .import.require`plant;
 
-.btviz.plumbingNs:`heartbeat`berror`setPort`randomSeed`import
+.btviz.plumbingNs:`heartbeat`berror`setPort`randomSeed`import`bt
 
 .btviz.summary:{ `extract`mermaid`inspectLibs`inspectPlant`plantChoreography`blibReport`plantReport }
 
@@ -128,7 +128,7 @@ d).btviz.summary
   ];
  nodeMap:1!select sym,hasIff,hasDelay from nodesTbl;
  edgesTbl:update hasIff:0b^hasIff, hasDelay:0b^hasDelay, isSelf:trigger=sym, isBusSend:sym=`.bus.sendTweet from bTbl lj nodeMap;
- scanNss:$[`scanNs in key o;(),o`scanNs;distinct (exec ns from nodesTbl),`bf`tick`bus`heartbeat`berror`ctrl`hk`watch];
+ scanNss:$[`scanNs in key o;(),o`scanNs;distinct (exec ns from nodesTbl),`bf`tick`bus`heartbeat`berror`ctrl`hk`watch`sched];
  helperEmits:.btviz.scanHelperEmits scanNss;
  / Drop helperEmits whose fn is already a registered behaviour node
  helperEmits:select from helperEmits where not fn in allSyms;
@@ -419,9 +419,9 @@ d).btviz.plantChoreography
 
 .btviz.blibCatalog:{[]
  ([]
-  name:`tick.stream`tick.hft`tick.sub`tick.replay`tick.cdb`tick.hdb`tick.gw`tick.legacy`bf`ctrl`hk`watch`bus.server`bus.client`heartbeat.server`heartbeat.client`berror.server`berror.client`setPort`randomSeed;
-  libs:(`tick.stream;`tick.stream`tick.hft;`tick.sub;`tick.replay;`tick.cdb;`tick.hdb;`tick.gw;`tick.stream`tick.legacy;`bf;`ctrl;`hk;`watch;`bus.server;`bus.client;`heartbeat.server;`heartbeat.client;`berror.server;`berror.client;`setPort;`randomSeed);
-  ownNs:(enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `bf;enlist `ctrl;enlist `hk;enlist `watch;enlist `bus;enlist `bus;enlist `heartbeat;enlist `heartbeat;enlist `berror;enlist `berror;enlist `setPort;enlist `randomSeed)
+  name:`tick.stream`tick.hft`tick.sub`tick.replay`tick.cdb`tick.hdb`tick.gw`tick.legacy`bf`ctrl`hk`watch`sched`bus.server`bus.client`heartbeat.server`heartbeat.client`berror.server`berror.client`setPort`randomSeed;
+  libs:(`tick.stream;`tick.stream`tick.hft;`tick.sub;`tick.replay;`tick.cdb;`tick.hdb;`tick.gw;`tick.stream`tick.legacy;`bf;`ctrl;`hk;`watch;`sched;`bus.server;`bus.client;`heartbeat.server;`heartbeat.client;`berror.server;`berror.client;`setPort;`randomSeed);
+  ownNs:(enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `tick;enlist `bf;enlist `ctrl;enlist `hk;enlist `watch;enlist `sched;enlist `bus;enlist `bus;enlist `heartbeat;enlist `heartbeat;enlist `berror;enlist `berror;enlist `setPort;enlist `randomSeed)
   )
  }
 
