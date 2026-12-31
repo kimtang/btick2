@@ -6,7 +6,7 @@ d)lib %btick2%/qlib/bt/bt.q
 
 / timer functions
 tmeSeq:0
-maxTme:10000
+maxTme:1000
 tmeKeepPayload:0b
 tme:enlist`id`fnc`arg`res`scheduleAt`runAt!(0;{};{};{};0np;.z.P)
 
@@ -198,7 +198,7 @@ behaviours:2!flip`trigger`sym`dontcare!()
 repository:2!flip`sym`mode`fnc`arg!()
 sel:{ s:s!s:distinct `,exec sym from .bt.repository where mode = y;.bt.repository (s x),y}
 
-maxHistory:10000
+maxHistory:2000
 pruneHistory:{[]
  if[(maxHistory>0) and maxHistory<count .bt.history;
   .bt.history:(1#.bt.history),(neg maxHistory-1) sublist .bt.history;
@@ -217,7 +217,7 @@ trace0:{ [h;mode;obj] `.bt.history insert data:cols[.bt.history]# h,(`mode`etime
 trace1:{ [h;mode;obj] `.bt.history insert data:cols[.bt.history]# h,(`mode`etime`eseq!(mode;.z.P;inc[])),obj,enlist[`result]!enlist{}; .bt.pruneHistory[]; outputTrace data; }
 trace2:{ [h;mode;obj] `.bt.history insert data:cols[.bt.history]# h,(`mode`etime`eseq!(mode;.z.P;inc[])),obj,`result`arg!({};{}); .bt.pruneHistory[]; outputTrace data; }
 traceErr:{ [h;mode;obj] $[null obj`error; trace2[h;mode;obj]; trace0[h;mode;obj]] }
-trace:trace0
+trace:traceErr
 
 d).bt.traceErr
  Error-preserving production trace handler: strips arg and result payloads on healthy ticks (like trace2) while retaining full arg and result on errors (like trace0)
@@ -381,12 +381,19 @@ d).bt.errors
  Return all .bt.history rows that recorded a non-null error
  q) .bt.errors[]
 
+defaultConfig:`trace`tmeKeepPayload`maxTme`maxHistory!(`traceErr;0b;1000j;2000j)
+
 init:{[]
- if[not `config in key `.import;:()];
- if[not 99h=type .import.config;:()];
- if[not `bt in key .import.config;:()];
- cfg:.import.config`bt;
- if[(not 99h=type cfg) or 0=count cfg;:()];
+ userCfg:()!();
+ if[`config in key `.import;
+  if[99h=type .import.config;
+   if[`bt in key .import.config;
+    c:.import.config`bt;
+    if[99h=type c;userCfg:c];
+    ];
+   ];
+  ];
+ cfg:$[`deepMerge in key `.util;.util.deepMerge[.bt.defaultConfig;userCfg];.bt.defaultConfig,userCfg];
  .bt.config:cfg;
  if[`tmeKeepPayload in key cfg;
   v:cfg`tmeKeepPayload;
@@ -425,7 +432,7 @@ init:{[]
  }
 
 d).bt.init
- Apply .import.config[`bt] settings (trace, tmeKeepPayload, maxTme, maxHistory, outputTrace, showTrace) to .bt
+ Merge .bt.defaultConfig (prod-safe defaults) with .import.config[`bt] via .util.deepMerge (user config overrides defaults) and apply to .bt
  q) .bt.init[]
 
 add[`.import.init;`.bt.init]{.bt.init[]}

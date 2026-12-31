@@ -201,6 +201,7 @@
     .qtx.shouldTrue[`0;"clearHistory and maxHistory pruning";{
       .btt.reg `.btt.dbg;
       .bt.add[`;`.btt.dbg]{[bttP1] .bt.md[`bttRes1] bttP1*3};
+      .bt.trace:.bt.trace0;
       .bt.clearHistory[];
       c0:count .bt.history;
       .bt.maxHistory:5;
@@ -256,16 +257,27 @@
       (null okRow`error) and (100h=type okRow`arg) and (100h=type okRow`result) and
       (`neg_val~errRow`error) and (-7~restored)
       }]
-    .qtx.shouldTrue[`5;".bt.init applies .import.config[`bt] via .import.init trigger and ignores unknown values";{
+    .qtx.shouldTrue[`5;".bt.init merges .bt.defaultConfig with .import.config[`bt] via deepMerge (missing, partial, full, unknown)";{
       .bt.clearHistory[]; .bt.clearAllTme[];
+      / 1. No user bt config -> falls back to prod-safe .bt.defaultConfig
+      .bt.trace:.bt.trace0; .bt.tmeKeepPayload:1b; .bt.maxTme:9999j; .bt.maxHistory:9999j;
+      .import.config:()!();
+      .bt.action[`.import.init] ()!();
+      okDef:(.bt.trace~.bt.traceErr) and (0b~.bt.tmeKeepPayload) and (1000j~.bt.maxTme) and (2000j~.bt.maxHistory);
+      / 2. Partial user bt config -> user keys override defaults while unspecified keys keep defaultConfig
+      .import.config:enlist[`bt]!enlist `trace`maxTme!(`trace0;500j);
+      .bt.init[];
+      okPart:(.bt.trace~.bt.trace0) and (0b~.bt.tmeKeepPayload) and (500j~.bt.maxTme) and (2000j~.bt.maxHistory);
+      / 3. Full user bt config
       .import.config:enlist[`bt]!enlist `trace`tmeKeepPayload`maxTme`maxHistory`outputTrace`showTrace!(`traceErr;0b;123j;456j;`outputTrace1;`foo`bar);
       .bt.action[`.import.init] ()!();
       ok1:(.bt.trace~.bt.traceErr) and (0b~.bt.tmeKeepPayload) and (123j~.bt.maxTme) and (456j~.bt.maxHistory) and (.bt.outputTrace~.bt.outputTrace1) and (`foo`bar~.bt.showTrace);
+      / 4. Unknown trace/outputTrace warn & leave current handlers intact
       .import.config:enlist[`bt]!enlist `trace`tmeKeepPayload`maxTme`maxHistory`outputTrace!(`bogusTrace;1b;999f;888f;`bogusOut);
       .bt.init[];
       ok2:(.bt.trace~.bt.traceErr) and (1b~.bt.tmeKeepPayload) and (999j~.bt.maxTme) and (888j~.bt.maxHistory) and (.bt.outputTrace~.bt.outputTrace1);
       .bt.outputTrace:.bt.outputTrace0;
-      ok1 and ok2
+      okDef and okPart and ok1 and ok2
       }]
     .qtx.shouldTrue[`6;"10k-tick recurring timer soak with 130KB allData stays under 2MB serialized";{
       .bt.clearHistory[]; .bt.clearAllTme[];
