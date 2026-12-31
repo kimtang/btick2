@@ -7,6 +7,7 @@ d)lib %btick2%/qlib/bt/bt.q
 / timer functions
 tmeSeq:0
 maxTme:10000
+tmeKeepPayload:0b
 tme:enlist`id`fnc`arg`res`scheduleAt`runAt!(0;{};{};{};0np;.z.P)
 
 pruneTme:{[]
@@ -40,7 +41,14 @@ ts:{
  if[0=count runId;:()];
  / mark runAt before execution to avoid re-entrancy / :noamend error
  update runAt:.z.P from `.bt.tme where id in runId;
- .bt.tme:.bt.tme lj 1!select id,res:{[fnc;arg] @[{[fnc;arg] `result`error!(fnc . arg;`) }fnc;arg;{`result`error!(()!();`$x)}] }'[fnc;arg] from `.bt.tme where id in runId;
+ done:select id,fnc,arg,res:{[fnc;arg] @[{[fnc;arg] `result`error!(fnc . arg;`) }fnc;arg;{`result`error!(()!();`$x)}] }'[fnc;arg] from `.bt.tme where id in runId;
+ if[not .bt.tmeKeepPayload;
+  done:update
+   arg:{[f;a;r] $[null r`error;$[f~`.bt.action;1#a;()];a]}'[fnc;arg;res],
+   res:{[r] $[null r`error;enlist[`error]!enlist `;r]}@'res
+   from done;
+  ];
+ .bt.tme:.bt.tme lj 1!select id,arg,res from done;
  .bt.pruneTme[];
  }
 
@@ -208,7 +216,12 @@ d).bt.clearHistory
 trace0:{ [h;mode;obj] `.bt.history insert data:cols[.bt.history]# h,(`mode`etime`eseq!(mode;.z.P;inc[])),obj; .bt.pruneHistory[]; outputTrace data; }
 trace1:{ [h;mode;obj] `.bt.history insert data:cols[.bt.history]# h,(`mode`etime`eseq!(mode;.z.P;inc[])),obj,enlist[`result]!enlist{}; .bt.pruneHistory[]; outputTrace data; }
 trace2:{ [h;mode;obj] `.bt.history insert data:cols[.bt.history]# h,(`mode`etime`eseq!(mode;.z.P;inc[])),obj,`result`arg!({};{}); .bt.pruneHistory[]; outputTrace data; }
+traceErr:{ [h;mode;obj] $[null obj`error; trace2[h;mode;obj]; trace0[h;mode;obj]] }
 trace:trace0
+
+d).bt.traceErr
+ Error-preserving production trace handler: strips arg and result payloads on healthy ticks (like trace2) while retaining full arg and result on errors (like trace0)
+ q) .bt.trace:.bt.traceErr
 
 showTrace:`
 
@@ -367,6 +380,55 @@ errors:{select from .bt.history where not null error}
 d).bt.errors
  Return all .bt.history rows that recorded a non-null error
  q) .bt.errors[]
+
+init:{[]
+ if[not `config in key `.import;:()];
+ if[not 99h=type .import.config;:()];
+ if[not `bt in key .import.config;:()];
+ cfg:.import.config`bt;
+ if[(not 99h=type cfg) or 0=count cfg;:()];
+ .bt.config:cfg;
+ if[`tmeKeepPayload in key cfg;
+  v:cfg`tmeKeepPayload;
+  .bt.tmeKeepPayload:$[-1h=type v;v;10h=abs type v;"B"$(),v;0b<>v];
+  ];
+ if[`maxTme in key cfg;
+  v:cfg`maxTme;
+  n:$[type[v] in -7 -6 -5 -9 -8h;"j"$v;10h=abs type v;"J"$(),v;0nj];
+  if[not null n;.bt.maxTme:0j|n;.bt.pruneTme[]];
+  ];
+ if[`maxHistory in key cfg;
+  v:cfg`maxHistory;
+  n:$[type[v] in -7 -6 -5 -9 -8h;"j"$v;10h=abs type v;"J"$(),v;0nj];
+  if[not null n;.bt.maxHistory:0j|n;.bt.pruneHistory[]];
+  ];
+ if[`trace in key cfg;
+  tr:cfg`trace;
+  tr:$[-11h=type tr;tr;10h=abs type tr;`$(),tr;`];
+  tmap:`trace0`trace1`trace2`traceErr!(.bt.trace0;.bt.trace1;.bt.trace2;.bt.traceErr);
+  $[tr in key tmap;
+   .bt.trace:tmap tr;
+   .bt.stdOut0[`warn;`bt] .bt.print["ignoring unknown bt.trace '%0' in config"] enlist tr];
+  ];
+ if[`outputTrace in key cfg;
+  ot:cfg`outputTrace;
+  ot:$[-11h=type ot;ot;10h=abs type ot;`$(),ot;`];
+  omap:`outputTrace0`outputTrace1`outputTrace2!(.bt.outputTrace0;.bt.outputTrace1;.bt.outputTrace2);
+  $[ot in key omap;
+   .bt.outputTrace:omap ot;
+   .bt.stdOut0[`warn;`bt] .bt.print["ignoring unknown bt.outputTrace '%0' in config"] enlist ot];
+  ];
+ if[`showTrace in key cfg;
+  st:cfg`showTrace;
+  .bt.showTrace:$[11h=abs type st;st;10h=abs type st;`$("," vs (),st) except enlist "";0h=type st;`$(),/:st;.bt.showTrace];
+  ];
+ }
+
+d).bt.init
+ Apply .import.config[`bt] settings (trace, tmeKeepPayload, maxTme, maxHistory, outputTrace, showTrace) to .bt
+ q) .bt.init[]
+
+add[`.import.init;`.bt.init]{.bt.init[]}
 
 \d .
 

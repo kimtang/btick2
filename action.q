@@ -27,6 +27,7 @@ if[0<count missing;
 
 if[not null .self.arg`json;.import.json:.self.arg`json];
 .import.init[];
+.bt.action[`.import.init] ()!();
 
 if[null .self.arg`root;
  if[not .self.arg[`repo] in key .import.repository.con;

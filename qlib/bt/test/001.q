@@ -3,9 +3,11 @@
   .qtx.before[{
     .btt.savedMaxHist:.bt.maxHistory;
     .btt.savedMaxTme:.bt.maxTme;
+    .btt.savedTmeKeep:.bt.tmeKeepPayload;
     .btt.savedTrace:.bt.trace;
     .btt.savedOutTrace:.bt.outputTrace;
     .btt.savedShowTrace:.bt.showTrace;
+    .btt.savedImpCfg:$[`config in key `.import;.import.config;(::)];
     .btt.syms:`$();
     .btt.reg:{[s] .btt.syms,:s; s};
     }]
@@ -13,9 +15,11 @@
     if[0<count .btt.syms;.bt.remove distinct .btt.syms];
     .bt.maxHistory:.btt.savedMaxHist;
     .bt.maxTme:.btt.savedMaxTme;
+    .bt.tmeKeepPayload:.btt.savedTmeKeep;
     .bt.trace:.btt.savedTrace;
     .bt.outputTrace:.btt.savedOutTrace;
     .bt.showTrace:.btt.savedShowTrace;
+    if[not (::)~.btt.savedImpCfg;.import.config:.btt.savedImpCfg];
     delete btt from `.;
     }]
   .qtx.testCase[`printNamed;"test .bt.print with named dict placeholders and %% escaping"][
@@ -135,7 +139,8 @@
       .bt.ts `.btt.delayed;
       (0=beforeHits) and 10=.btt.hits
       }]
-    .qtx.shouldTrue[`1;"timer error isolation and monotonic ids";{
+    .qtx.shouldTrue[`1;"timer error isolation, monotonic ids, and tmeKeepPayload:1b retains full res";{
+      .bt.tmeKeepPayload:1b;
       .btt.okVal:0;
       idBad:.bt.scheduleAt[{[x] 'timer_boom};enlist 1;.z.P-00:00:01];
       idOk:.bt.scheduleAt[{[x] .btt.okVal:x+1; x+1};enlist 41;.z.P-00:00:01];
@@ -144,6 +149,7 @@
       .bt.ts .z.P;
       badRes:first exec res from .bt.tme where id=idBad;
       okRes:first exec res from .bt.tme where id=idOk;
+      .bt.tmeKeepPayload:0b;
       (idBad<idOk) and (idOk<idPend) and (42=.btt.okVal) and (`timer_boom~badRes`error) and 42~okRes`result
       }]
     .qtx.shouldTrue[`2;"clearTme keeps pending and removes completed";{
@@ -156,7 +162,38 @@
       .bt.ts .z.P;
       bounded:(count[.bt.tme]<=3) and .btt.idPend in exec id from .bt.tme;
       .bt.clearAllTme[];
+      .bt.maxTme:.btt.savedMaxTme;
       bounded and 1=count .bt.tme
+      }]
+    .qtx.shouldTrue[`4;"tmeKeepPayload:0b keeps pending arg intact, strips ok completed rows, preserves error rows";{
+      .bt.clearAllTme[];
+      .bt.tmeKeepPayload:0b;
+      .btt.reg `.btt.okLoop; .btt.reg `.btt.pendLoop;
+      .bt.add[`;`.btt.okLoop]{[blob] .bt.md[`sz] count blob};
+      .bt.add[`;`.btt.pendLoop]{[blob] .bt.md[`sz] count blob};
+      bigPayload:`blob`meta!(10000#"X";(enlist `k)!enlist 1);
+      idPend:.bt.scheduleIn[`.bt.action;(`.btt.pendLoop;bigPayload);01:00:00];
+      idActOk:.bt.scheduleAt[`.bt.action;(`.btt.okLoop;bigPayload);.z.P-00:00:01];
+      idFnOk:.bt.scheduleAt[{[p] count p};enlist bigPayload;.z.P-00:00:01];
+      idFnErr:.bt.scheduleAt[{[p] 'tme_err_keep};enlist bigPayload;.z.P-00:00:01];
+      / Pending row retains full payload and matches dedupe expression before execution
+      pendRow0:first select from .bt.tme where id=idPend;
+      dedupeHit:1=count select from .bt.tme where null runAt, fnc~\:`.bt.action, `.btt.pendLoop~/:{[a] @[{x 0};a;`]} each arg;
+      .bt.ts .z.P;
+      pendRow1:first select from .bt.tme where id=idPend;
+      actRow:first select from .bt.tme where id=idActOk;
+      fnOkRow:first select from .bt.tme where id=idFnOk;
+      fnErrRow:first select from .bt.tme where id=idFnErr;
+      .bt.clearAllTme[];
+      dedupeHit and
+      ((`.btt.pendLoop;bigPayload)~pendRow0`arg) and
+      ((`.btt.pendLoop;bigPayload)~pendRow1`arg) and
+      ((enlist `.btt.okLoop)~actRow`arg) and
+      ((enlist[`error]!enlist `)~actRow`res) and
+      (()~fnOkRow`arg) and
+      ((enlist[`error]!enlist `)~fnOkRow`res) and
+      ((enlist bigPayload)~fnErrRow`arg) and
+      (`tme_err_keep~fnErrRow[`res]`error)
       }]
     .qtx.nil
     ]
@@ -202,6 +239,52 @@
     .qtx.shouldTrue[`3;"outputTrace0 skips non-matching actions silently";{
       .bt.showTrace:`$();
       ()~.bt.outputTrace0 `action`error!(`.btt.dbg;`)
+      }]
+    .qtx.shouldTrue[`4;"traceErr strips healthy payloads, retains error payloads, and supports putArg on errors";{
+      .bt.clearHistory[];
+      .bt.maxHistory:100;
+      .bt.trace:.bt.traceErr;
+      .btt.reg `.btt.errDbg;
+      .bt.add[`;`.btt.errDbg]{[bttP2] if[bttP2<0;'neg_val]; .bt.md[`bttRes2] bttP2*2};
+      .bt.action[`.btt.errDbg] .bt.md[`bttP2] 5;
+      okRow:last .bt.history;
+      .bt.action[`.btt.errDbg] .bt.md[`bttP2] -7;
+      errRow:last select from .bt.history where action=`.btt.errDbg, mode=`behaviour, not null error;
+      .bt.putArg errRow`seq;
+      restored:get `bttP2;
+      delete bttP2, allData from `.;
+      (null okRow`error) and (100h=type okRow`arg) and (100h=type okRow`result) and
+      (`neg_val~errRow`error) and (-7~restored)
+      }]
+    .qtx.shouldTrue[`5;".bt.init applies .import.config[`bt] via .import.init trigger and ignores unknown values";{
+      .bt.clearHistory[]; .bt.clearAllTme[];
+      .import.config:enlist[`bt]!enlist `trace`tmeKeepPayload`maxTme`maxHistory`outputTrace`showTrace!(`traceErr;0b;123j;456j;`outputTrace1;`foo`bar);
+      .bt.action[`.import.init] ()!();
+      ok1:(.bt.trace~.bt.traceErr) and (0b~.bt.tmeKeepPayload) and (123j~.bt.maxTme) and (456j~.bt.maxHistory) and (.bt.outputTrace~.bt.outputTrace1) and (`foo`bar~.bt.showTrace);
+      .import.config:enlist[`bt]!enlist `trace`tmeKeepPayload`maxTme`maxHistory`outputTrace!(`bogusTrace;1b;999f;888f;`bogusOut);
+      .bt.init[];
+      ok2:(.bt.trace~.bt.traceErr) and (1b~.bt.tmeKeepPayload) and (999j~.bt.maxTme) and (888j~.bt.maxHistory) and (.bt.outputTrace~.bt.outputTrace1);
+      .bt.outputTrace:.bt.outputTrace0;
+      ok1 and ok2
+      }]
+    .qtx.shouldTrue[`6;"10k-tick recurring timer soak with 130KB allData stays under 2MB serialized";{
+      .bt.clearHistory[]; .bt.clearAllTme[];
+      .bt.tmeKeepPayload:0b;
+      .bt.trace:.bt.traceErr;
+      .bt.maxTme:1000j;
+      .bt.maxHistory:2000j;
+      .btt.reg `.btt.soak;
+      .bt.add[`;`.btt.soak]{[allData] .bt.md[`tick] 1j};
+      .bt.addDelay[`.btt.soak]{`tipe`time!(`in;00:00:00)};
+      .bt.addOnlyBehaviour[`.btt.soak;`.btt.soak];
+      bigData:`blob`extra!(130000#"A";`a`b!(1;2));
+      .bt.scheduleAt[`.bt.action;(`.btt.soak;bigData);.z.P-00:00:01];
+      / Execute 10,000 recurring ticks
+      do[10000; .bt.ts .z.P];
+      tmeBytes:count -8!.bt.tme;
+      histBytes:count -8!.bt.history;
+      .bt.clearAllTme[]; .bt.clearHistory[];
+      (tmeBytes + histBytes) < 2000000j
       }]
     .qtx.nil
     ]
